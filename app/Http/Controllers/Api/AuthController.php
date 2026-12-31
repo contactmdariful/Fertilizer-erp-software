@@ -44,6 +44,7 @@ class AuthController extends Controller
         $s = DB::table('settings')->pluck('value', 'key');
 
         return [
+            'sales_target' => (float) ($s['sales_target'] ?? 0), 'default_credit_limit' => (float) ($s['default_credit_limit'] ?? 0),
             'shop_name' => $s['shop_name'] ?? 'সার খাতা', 'shop_address' => $s['shop_address'] ?? '',
             'shop_mobile' => $s['shop_mobile'] ?? '', 'memo_footer' => $s['memo_footer'] ?? '',
             'memo_size' => $s['memo_size'] ?? '80', 'sms_enabled' => Sms::config()['enabled'],

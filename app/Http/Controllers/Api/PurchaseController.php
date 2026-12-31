@@ -17,6 +17,7 @@ class PurchaseController extends Controller
             'party_id' => 'required|integer', 'warehouse_id' => 'required|integer', 'invoice_no' => 'nullable|string|max:60',
             'items' => 'required|array|min:1|max:100', 'items.*.variant_id' => 'required|integer',
             'items.*.qty' => 'required|numeric|gt:0|max:10000000', 'items.*.price' => 'required|numeric|min:0|max:100000000',
+            'items.*.sale_price' => 'nullable|numeric|min:0|max:100000000',
             'transport' => 'nullable|numeric|min:0', 'labour' => 'nullable|numeric|min:0', 'discount' => 'nullable|numeric|min:0',
             'paid' => 'nullable|numeric|min:0', 'account_id' => 'nullable|exists:accounts,id',
             'expense_account_id' => 'nullable|exists:accounts,id',
@@ -43,6 +44,15 @@ class PurchaseController extends Controller
                 $total = Num::amount($v->kind, $qty, $price);
                 $subtotal += $total;
                 $lines[] = [(int) $v->id, $qty, $price, $total];
+                // the owner can set the new selling price while entering the goods
+                if ($this->me()->role === 'owner' && ($item['sale_price'] ?? '') !== '' && Num::paisa($item['sale_price']) > 0) {
+                    $new = Num::paisa($item['sale_price']);
+                    $old = (int) DB::table('variants')->where('id', $v->id)->value('sale_price');
+                    if ($new !== $old) {
+                        DB::table('variants')->where('id', $v->id)->update(['sale_price' => $new, 'updated_at' => now()]);
+                        Ledger::audit('price_change', $v->name, ['from' => Num::tk($old), 'to' => Num::tk($new)]);
+                    }
+                }
             }
             $transport = Num::paisa($data['transport'] ?? 0);
             $labour = Num::paisa($data['labour'] ?? 0);

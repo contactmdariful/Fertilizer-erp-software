@@ -232,15 +232,17 @@ class ReportController extends Controller
 
         $low = $u->may('reports') || $u->may('stock') || $u->may('purchase') ? $engine->run('stock_low')['rows'] : [];
 
-        $old = [];
+        // whom to chase: over the limit first, then old dues, then the biggest dues
+        $reminders = [];
         foreach (DB::table('parties')->where('type', 'customer')->where('balance', '>', 0)->get() as $p) {
             $aged = Reports::aging($p->id, $p->balance);
-            $over = $aged[1] + $aged[2] + $aged[3];
-            if ($over > 0) {
-                $old[] = ['id' => $p->id, 'name' => $p->name, 'mobile' => $p->mobile, 'due' => Num::tk($p->balance), 'old' => Num::tk($over)];
-            }
+            $old = $aged[1] + $aged[2] + $aged[3];
+            $over = $p->credit_limit > 0 && $p->balance > $p->credit_limit;
+            $reminders[] = ['id' => $p->id, 'name' => $p->name, 'mobile' => $p->mobile, 'due' => Num::tk($p->balance),
+                'old' => Num::tk($old), 'over' => $over, 'rank' => [$over, $old, $p->balance]];
         }
-        usort($old, fn ($a, $b) => $b['old'] <=> $a['old']);
+        usort($reminders, fn ($a, $b) => $b['rank'] <=> $a['rank']);
+        $reminders = array_map(fn ($r) => array_diff_key($r, ['rank' => 1]), array_slice($reminders, 0, 5));
 
         $recent = DB::table('sales')->leftJoin('parties', 'parties.id', '=', 'sales.party_id')->whereIn('warehouse_id', $wh)->orderByDesc('sales.id')->limit(6)
             ->select('sales.*', 'parties.name as customer')->get()
@@ -248,7 +250,83 @@ class ReportController extends Controller
 
         $pending = DB::table('transfers')->where('status', 'sent')->whereIn('to_warehouse_id', $mine)->count();
 
-        return ['cards' => $cards, 'chart' => $chart, 'top' => $top, 'stock' => $stock, 'low' => $low,
-            'old_dues' => array_slice($old, 0, 6), 'recent' => $recent, 'pending_transfers' => $pending];
+        // sales of the period just before, to show the change
+        $days = (int) round((strtotime($to) - strtotime($from)) / 86400) + 1;
+        $previous = DB::table('sales')->whereIn('warehouse_id', $wh)->where('status', 'active')
+            ->whereBetween('date', [date('Y-m-d', strtotime("$from -$days day")), date('Y-m-d', strtotime("$from -1 day"))])->sum('total');
+        $cards['sales_previous'] = Num::tk((int) $previous);
+
+        $month = null;
+        $settings = DB::table('settings')->pluck('value', 'key');
+        if ($money) {
+            $first = now()->startOfMonth()->toDateString();
+            $sold = (int) DB::table('sales')->whereIn('warehouse_id', $wh)->where('status', 'active')->where('date', '>=', $first)->sum('total')
+                - (int) DB::table('sale_returns')->whereIn('warehouse_id', $wh)->where('date', '>=', $first)->sum('total');
+            $month = ['sales' => Num::tk($sold), 'target' => (float) ($settings['sales_target'] ?? 0)];
+        }
+
+        $bought = null;
+        if ($u->may('purchase') || $u->may('reports')) {
+            $purchases = DB::table('purchases')->join('parties', 'parties.id', '=', 'purchases.party_id')->whereIn('warehouse_id', $wh)
+                ->where('status', 'active')->whereBetween('date', [$from, $to]);
+            $bought = ['count' => (clone $purchases)->count(), 'total' => Num::tk((int) (clone $purchases)->sum('total')),
+                'rows' => $purchases->orderByDesc('purchases.id')->limit(3)->get(['parties.name', 'purchases.total'])
+                    ->map(fn ($p) => ['name' => $p->name, 'total' => Num::tk($p->total)])];
+        }
+
+        // money received in the period, split by account, and day by day for the chart
+        $received = fn () => DB::table('account_entries')->whereIn('account_entries.type', ['sale', 'collection', 'void'])->whereIn('ref_type', ['sale', 'payment'])
+            ->when(! $money, fn ($q) => $q->where('user_id', $u->id))
+            ->where(fn ($q) => $q->where('ref_type', 'sale')->orWhereIn('ref_id', DB::table('payments')->join('parties', 'parties.id', '=', 'payments.party_id')->where('parties.type', 'customer')->select('payments.id')));
+        $byAccount = $received()->join('accounts', 'accounts.id', '=', 'account_entries.account_id')->whereBetween('date', [$from, $to])
+            ->selectRaw('accounts.name, sum(account_entries.amount) a')->groupBy('accounts.id', 'accounts.name')->orderBy('accounts.id')->get()
+            ->map(fn ($x) => ['name' => $x->name, 'total' => Num::tk((int) $x->a)]);
+        $paidByDay = $received()->where('date', '>=', $since)->selectRaw('date, sum(amount) a')->groupBy('date')->pluck('a', 'date')
+            ->mapWithKeys(fn ($a, $d) => [substr($d, 0, 10) => $a]);
+        foreach ($chart as $i => &$point) {
+            $point['collected'] = Num::tk((int) ($paidByDay[now()->subDays(13 - $i)->toDateString()] ?? 0));
+        }
+        unset($point);
+
+        $byProduct = DB::table('stocks as s')->join('variants as v', 'v.id', '=', 's.variant_id')->join('products as p', 'p.id', '=', 'v.product_id')
+            ->whereIn('s.warehouse_id', $wh)->selectRaw("p.name, sum(case when v.kind = 'loose' then s.qty else s.qty * v.weight_g end) grams")
+            ->groupBy('p.id', 'p.name')->orderByDesc('grams')->get()
+            ->map(fn ($s) => ['name' => $s->name, 'tons' => round($s->grams / 1_000_000, 3)])->filter(fn ($s) => $s['tons'] > 0)->values();
+
+        $staff = [];
+        if ($u->may('reports')) {
+            $staff = DB::table('sales')->join('users', 'users.id', '=', 'sales.user_id')->whereIn('warehouse_id', $wh)->where('status', 'active')
+                ->whereBetween('date', [$from, $to])->selectRaw('users.name, sum(sales.total) a')->groupBy('users.id', 'users.name')->orderByDesc('a')->limit(5)->get()
+                ->map(fn ($x) => ['name' => $x->name, 'total' => Num::tk((int) $x->a)]);
+        }
+
+        return ['cards' => $cards, 'month' => $month, 'bought' => $bought, 'by_account' => $byAccount, 'by_product' => $byProduct, 'staff' => $staff,
+            'due_count' => DB::table('parties')->where('type', 'customer')->where('balance', '>', 0)->count(),
+            'chart' => $chart, 'top' => $top, 'stock' => $stock, 'low' => $low,
+            'reminders' => $reminders, 'recent' => $recent, 'pending_transfers' => $pending];
+    }
+
+    /** Things that need attention, for the bell in the top bar. */
+    public function alerts(Request $r)
+    {
+        $u = $this->me();
+        $mine = $u->warehouseIds();
+        $list = [];
+        $pending = DB::table('transfers')->where('status', 'sent')->whereIn('to_warehouse_id', $mine)->count();
+        if ($pending) {
+            $list[] = ['text' => "{$pending}টি স্থানান্তর গ্রহণ বাকি", 'to' => '/transfers'];
+        }
+        if ($u->may('reports') || $u->may('stock') || $u->may('purchase')) {
+            $low = count($this->engine($r)->run('stock_low')['rows']);
+            if ($low) {
+                $list[] = ['text' => "{$low}টি পণ্যের স্টক কম", 'to' => '/stock'];
+            }
+        }
+        $over = DB::table('parties')->where('type', 'customer')->where('credit_limit', '>', 0)->whereColumn('balance', '>', 'credit_limit')->count();
+        if ($over && ($u->may('sell') || $u->may('money') || $u->may('reports'))) {
+            $list[] = ['text' => "{$over} জন কাস্টমার বাকির সীমা পার করেছেন", 'to' => '/dues'];
+        }
+
+        return $list;
     }
 }

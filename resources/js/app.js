@@ -6,13 +6,14 @@ import '../css/app.css';
 import { createApp } from 'vue';
 import App from './App.vue';
 import Grid from './components/Grid.vue';
+import Icon from './components/Icon.vue';
 import Fields from './components/Fields.vue';
 import Modal from './components/Modal.vue';
 import { router } from './router';
 import * as util from './util';
 
 const app = createApp(App).use(router);
-app.component('Grid', Grid).component('Fields', Fields).component('Modal', Modal);
+app.component('Icon', Icon).component('Grid', Grid).component('Fields', Fields).component('Modal', Modal);
 app.config.globalProperties.$u = util;
 app.config.errorHandler = (error) => {
     if (!error?.handled) console.error(error);

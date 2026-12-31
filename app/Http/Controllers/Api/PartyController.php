@@ -70,6 +70,14 @@ class PartyController extends Controller
             $row['active'] = $data['active'] ?? true;
         }
 
+        // the shop's usual credit limit applies to a new customer unless another is given
+        if (! $id && $type === 'customer' && empty($data['credit_limit'])) {
+            $default = (float) DB::table('settings')->where('key', 'default_credit_limit')->value('value');
+            if ($default > 0) {
+                $row['credit_limit'] = Num::paisa($default);
+            }
+        }
+
         return DB::transaction(function () use ($row, $data, $id, $type) {
             if ($id) {
                 DB::table('parties')->where('id', $id)->update($row);

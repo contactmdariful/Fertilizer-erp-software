@@ -152,4 +152,34 @@ class AccessTest extends TestCase
         $this->post('/api/import/customers', ['file' => $file], ['Accept' => 'application/json'])->assertOk()->assertJson(['added' => 1]);
         $this->assertSame(250000, (int) DB::table('parties')->where('mobile', '01755555555')->value('balance'));
     }
+
+    public function test_target_credit_limit_new_price_and_dashboard_panels(): void
+    {
+        $this->postJson('/api/settings/alerts', ['sales_target' => 10000, 'default_credit_limit' => 500])->assertOk();
+        $this->assertEquals(10000, $this->getJson('/api/me')->json('app.sales_target'));
+
+        $id = $this->postJson('/api/parties', ['type' => 'customer', 'name' => 'নতুন'])->assertOk()->json('id');
+        $this->assertEquals(50000, DB::table('parties')->where('id', $id)->value('credit_limit'));
+
+        $this->buy($this->bag, 10, 1200, ['items' => [['variant_id' => $this->bag, 'qty' => 10, 'price' => 1200, 'sale_price' => 1400]]])->assertOk();
+        $this->assertEquals(140000, DB::table('variants')->where('id', $this->bag)->value('sale_price'));
+
+        $this->sell([[$this->bag, 2, 1400]], ['party_id' => $id, 'payments' => [['account_id' => $this->cash, 'amount' => 1800]]])->assertOk();
+        $data = $this->getJson('/api/dashboard')->assertOk()->json();
+        $this->assertEquals(2800, $data['month']['sales']);
+        $this->assertEquals(10000, $data['month']['target']);
+        $this->assertSame(1, $data['bought']['count']);
+        $this->assertEquals(1800, $data['by_account'][0]['total']);
+        $this->assertEquals(1800, $data['chart'][13]['collected']);
+        $this->assertTrue($data['reminders'][0]['over']);
+        $this->assertNotEmpty($data['staff']);
+        $this->assertNotEmpty($data['by_product']);
+        $this->assertNotEmpty($this->getJson('/api/alerts')->assertOk()->json());
+
+        $this->as($this->seller())->postJson('/api/settings/alerts', ['sales_target' => 1])->assertForbidden();
+        $mine = $this->getJson('/api/dashboard')->assertOk()->json();
+        $this->assertNull($mine['month']);
+        $this->assertNull($mine['bought']);
+        $this->assertSame([], $mine['staff']);
+    }
 }

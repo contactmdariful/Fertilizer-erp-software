@@ -4,66 +4,79 @@ import { can, isOwner, state } from './store';
 
 const page = (name) => () => import(`./pages/${name}.vue`);
 
-/** The menu is also the list of screens: [path, label, page, permission test, props] */
 const any = (...p) => () => p.some(can);
 const owner = () => isOwner();
 const smsOn = () => isOwner() && state.app.sms_enabled;
 
+/** Each entry: [path, label, page, permission test, props, icon] */
 export const menu = [
-    { label: 'ড্যাশবোর্ড', items: [['/', 'ড্যাশবোর্ড', 'Dashboard']] },
-    { label: 'বিক্রি', items: [
-        ['/pos', 'POS', 'Pos', any('sell')],
-        ['/sales', 'বিক্রির তালিকা', 'Sales'],
-        ['/held', 'হোল্ড করা বিল', 'Held', any('sell')],
-        ['/sale-returns', 'বিক্রি ফেরত', 'SaleReturns'],
+    { label: 'ড্যাশবোর্ড', icon: 'home', items: [['/', 'ড্যাশবোর্ড', 'Dashboard', null, null, 'home']] },
+    { label: 'বিক্রি', icon: 'sale', items: [
+        ['/pos', 'নতুন বিক্রি (POS)', 'Pos', any('sell'), null, 'pos'],
+        ['/sales', 'বিক্রির তালিকা', 'Sales', null, null, 'list'],
+        ['/held', 'হোল্ড করা বিল', 'Held', any('sell'), null, 'hold'],
+        ['/sale-returns', 'বিক্রি ফেরত', 'SaleReturns', null, null, 'back'],
     ] },
-    { label: 'কেনা', items: [
-        ['/purchase', 'নতুন কেনা', 'Purchase', any('purchase')],
-        ['/purchases', 'কেনার তালিকা', 'Purchases', any('purchase', 'reports')],
-        ['/purchase-returns', 'কেনা ফেরত', 'PurchaseReturns', any('purchase', 'reports')],
+    { label: 'কেনা', icon: 'buy', items: [
+        ['/purchase', 'নতুন কেনা', 'Purchase', any('purchase'), null, 'plus'],
+        ['/purchases', 'কেনার তালিকা', 'Purchases', any('purchase', 'reports'), null, 'list'],
+        ['/purchase-returns', 'কেনা ফেরত', 'PurchaseReturns', any('purchase', 'reports'), null, 'back'],
     ] },
-    { label: 'স্টক', items: [
-        ['/stock', 'বর্তমান স্টক', 'Stock'],
-        ['/transfers', 'স্থানান্তর', 'Transfers', any('stock', 'reports')],
-        ['/repack', 'বস্তা ভাঙা ও প্যাকিং', 'StockOps', any('stock'), { kind: 'repack' }],
-        ['/adjust', 'সমন্বয়', 'StockOps', any('stock'), { kind: 'adjust' }],
-        ['/warehouses', 'গুদাম', 'Warehouses', owner],
+    { label: 'স্টক', icon: 'box', items: [
+        ['/stock', 'বর্তমান স্টক', 'Stock', null, null, 'box'],
+        ['/transfers', 'স্থানান্তর', 'Transfers', any('stock', 'reports'), null, 'swap'],
+        ['/repack', 'বস্তা ভাঙা ও প্যাকিং', 'StockOps', any('stock'), { kind: 'repack' }, 'split'],
+        ['/adjust', 'সমন্বয়', 'StockOps', any('stock'), { kind: 'adjust' }, 'tune'],
     ] },
-    { label: 'পণ্য', items: [['/products', 'পণ্য ও দাম', 'Products', owner]] },
-    { label: 'কাস্টমার ও সাপ্লায়ার', items: [
-        ['/customers', 'কাস্টমার', 'Parties', any('sell', 'money', 'reports'), { type: 'customer' }],
-        ['/suppliers', 'সাপ্লায়ার', 'Parties', any('purchase', 'money', 'reports'), { type: 'supplier' }],
+    { label: 'পণ্য', icon: 'tag', items: [['/products', 'পণ্য ও দাম', 'Products', owner, null, 'tag']] },
+    { label: 'কাস্টমার ও সাপ্লায়ার', icon: 'users', items: [
+        ['/customers', 'কাস্টমার', 'Parties', any('sell', 'money', 'reports'), { type: 'customer' }, 'users'],
+        ['/suppliers', 'সাপ্লায়ার', 'Parties', any('purchase', 'money', 'reports'), { type: 'supplier' }, 'truck'],
     ] },
-    { label: 'বকেয়া ও দেনা', items: [
-        ['/dues', 'কাস্টমারের বকেয়া', 'Parties', any('sell', 'money', 'reports'), { type: 'customer', due: true }],
-        ['/payables', 'সাপ্লায়ারের দেনা', 'Parties', any('purchase', 'money', 'reports'), { type: 'supplier', due: true }],
-        ['/collections', 'আদায়', 'Payments', any('sell', 'money'), { type: 'customer' }],
-        ['/payments', 'পেমেন্ট', 'Payments', any('money'), { type: 'supplier' }],
+    { label: 'বকেয়া ও দেনা', icon: 'clock', items: [
+        ['/dues', 'কাস্টমারের বকেয়া', 'Parties', any('sell', 'money', 'reports'), { type: 'customer', due: true }, 'clock'],
+        ['/payables', 'সাপ্লায়ারের দেনা', 'Parties', any('purchase', 'money', 'reports'), { type: 'supplier', due: true }, 'truck'],
+        ['/collections', 'টাকা আদায়', 'Payments', any('sell', 'money'), { type: 'customer' }, 'down'],
+        ['/payments', 'সাপ্লায়ার পেমেন্ট', 'Payments', any('money'), { type: 'supplier' }, 'up'],
     ] },
-    { label: 'হিসাব', items: [
-        ['/accounts', 'ক্যাশ-বিকাশ-ব্যাংক', 'Accounts', any('money', 'reports')],
-        ['/expenses', 'খরচ', 'Expenses', any('money', 'reports')],
-        ['/closing', 'দিন বন্ধ', 'Closing', any('money')],
+    { label: 'হিসাব', icon: 'wallet', items: [
+        ['/accounts', 'ক্যাশ-বিকাশ-ব্যাংক', 'Accounts', any('money', 'reports'), null, 'wallet'],
+        ['/expenses', 'খরচ', 'Expenses', any('money', 'reports'), null, 'coin'],
+        ['/closing', 'দিন বন্ধ', 'Closing', any('money'), null, 'lock'],
     ] },
-    { label: 'রিপোর্ট', items: [['/reports', 'রিপোর্ট', 'Reports', any('reports')]] },
-    { label: 'SMS', items: [
-        ['/sms', 'SMS পাঠান', 'SmsSend', smsOn],
-        ['/sms/log', 'পাঠানোর ইতিহাস', 'SmsLog', smsOn],
-        ['/sms/settings', 'API ও নিয়ম', 'SmsSettings', owner],
+    { label: 'রিপোর্ট', icon: 'chart', items: [
+        ['/reports/sales', 'বিক্রি রিপোর্ট', 'Reports', any('reports'), { only: ['বিক্রি'] }, 'sale'],
+        ['/reports/purchase', 'কেনা রিপোর্ট', 'Reports', any('reports'), { only: ['কেনা'] }, 'buy'],
+        ['/reports/stock', 'স্টক রিপোর্ট', 'Reports', any('reports'), { only: ['স্টক'] }, 'box'],
+        ['/reports/profit', 'লাভ-ক্ষতি', 'Reports', () => can('reports') && can('view_cost'), { only: ['লাভ-ক্ষতি'] }, 'trend'],
+        ['/reports/dues', 'বকেয়া ও দেনা', 'Reports', any('reports'), { only: ['বকেয়া', 'দেনা'] }, 'clock'],
+        ['/reports', 'সব রিপোর্ট', 'Reports', any('reports'), null, 'pie'],
     ] },
-    { label: 'স্টাফ', items: [
-        ['/staff', 'স্টাফ ও অনুমতি', 'Staff', owner],
-        ['/activity', 'কার্যকলাপ', 'Activity', owner],
+    { label: 'সেটিংস', icon: 'gear', items: [
+        ['/settings', 'সব সেটিংস', 'SettingsHub', null, null, 'gear'],
+        ['/settings/shop', 'দোকানের তথ্য', 'Settings', owner, { section: 'shop' }, 'store'],
+        ['/settings/memo', 'মেমো ও প্রিন্ট', 'Settings', owner, { section: 'memo' }, 'print'],
+        ['/warehouses', 'গুদাম', 'Warehouses', owner, null, 'box'],
+        ['/staff', 'স্টাফ ও অনুমতি', 'Staff', owner, null, 'badge'],
+        ['/activity', 'স্টাফের কাজের হিসাব', 'Activity', owner, null, 'pulse'],
+        ['/sms/settings', 'SMS API', 'SmsSettings', owner, { section: 'api' }, 'gear'],
+        ['/sms/rules', 'SMS কখন যাবে', 'SmsSettings', owner, { section: 'rules' }, 'bell'],
+        ['/sms', 'SMS পাঠান', 'SmsSend', smsOn, null, 'sms'],
+        ['/sms/log', 'SMS ইতিহাস', 'SmsLog', smsOn, null, 'list'],
+        ['/settings/alerts', 'লক্ষ্য ও সতর্কতা', 'Alerts', owner, null, 'bell'],
+        ['/backup', 'ব্যাকআপ ও ইমপোর্ট', 'Backup', owner, null, 'db'],
+        ['/profile', 'আমার প্রোফাইল', 'Profile', null, null, 'user'],
     ] },
-    { label: 'সেটিংস', items: [
-        ['/settings', 'দোকান ও মেমো', 'Settings', owner],
-        ['/backup', 'ব্যাকআপ ও ইমপোর্ট', 'Backup', owner],
-    ] },
-    { label: 'আমার প্রোফাইল', items: [['/profile', 'আমার প্রোফাইল', 'Profile']] },
 ];
 
+const subtitles = {
+    '/pos': '1 থেকে 4 পর্যন্ত ক্রমে পূরণ করুন',
+    '/purchase': '1 থেকে 4 পর্যন্ত ক্রমে পূরণ করুন',
+    '/settings': 'দোকান, স্টাফ, SMS ও নিরাপত্তা এক জায়গায়',
+};
+
 const routes = menu.flatMap((group) =>
-    group.items.map(([path, label, name, allowed, props]) => ({ path, component: page(name), props: props || {}, meta: { title: label, allowed } })),
+    group.items.map(([path, label, name, allowed, props]) => ({ path, component: page(name), props: props || {}, meta: { title: label, allowed, sub: subtitles[path] } })),
 );
 
 export const router = createRouter({

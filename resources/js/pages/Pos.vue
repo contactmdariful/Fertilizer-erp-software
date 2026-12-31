@@ -19,7 +19,7 @@ const q = ref('');
 const saving = ref(false);
 const search = ref(null);
 const picker = ref(null);
-const cartBox = ref(null);
+const payBox = ref(null);
 const last = ref(null);
 
 watch(bill, () => localStorage.setItem(STORE, JSON.stringify(bill)), { deep: true });
@@ -150,6 +150,7 @@ async function save(print = false) {
         const res = await post('sales', payload());
         const summary = { id: res.id, total: total.value, due: due.value, change: change.value };
         Object.assign(bill, fresh());
+        stepNo.value = 1;
         if (print) return router.push(`/memo/${res.id}?print=1`);
         last.value = summary;
         load();
@@ -182,6 +183,20 @@ async function clear() {
     if (await confirmAction('বিল খালি করবেন?', 'এই বিলের সব পণ্য মুছে যাবে।')) Object.assign(bill, fresh());
 }
 
+// on a phone the four steps show one at a time
+const media = window.matchMedia('(max-width: 640px)');
+const phone = ref(media.matches);
+const onMedia = (e) => (phone.value = e.matches);
+const stepNo = ref(1);
+const steps = ['কাস্টমার', 'পণ্য', 'যাচাই', 'টাকা'];
+const show = (n) => !phone.value || stepNo.value === n;
+function go(n) {
+    if (n > 2 && !bill.items.length) return toast('আগে পণ্য যোগ করুন', true);
+    stepNo.value = Math.min(4, Math.max(1, n));
+    window.scrollTo(0, 0);
+}
+watch(() => bill.items.length, (n) => { if (!n && stepNo.value > 2) stepNo.value = 2; });
+
 function keys(e) {
     if (state.dialog || last.value) return;
     if (e.key === 'F2') search.value.focus();
@@ -192,74 +207,100 @@ function keys(e) {
     else return;
     e.preventDefault();
 }
-onMounted(() => { window.addEventListener('keydown', keys); load(); });
-onBeforeUnmount(() => window.removeEventListener('keydown', keys));
+onMounted(() => { window.addEventListener('keydown', keys); media.addEventListener('change', onMedia); load(); });
+onBeforeUnmount(() => { window.removeEventListener('keydown', keys); media.removeEventListener('change', onMedia); });
 </script>
 
 <template>
+    <div class="wizard" aria-label="বিক্রির ধাপ">
+        <button v-for="(name, i) in steps" :key="name" type="button" :class="{ on: stepNo === i + 1 }" @click="go(i + 1)"><b>{{ i + 1 }}</b>{{ name }}</button>
+    </div>
     <div class="pos">
-        <div style="display: flex; flex-direction: column; gap: 12px; min-width: 0">
-            <div class="tools">
-                <input ref="search" v-model="q" class="grow" type="search" placeholder="পণ্য খুঁজুন (F2)" aria-label="পণ্য খুঁজুন" @keydown.enter.prevent="enter" />
-                <select v-if="warehouses.length > 1" v-model.number="state.warehouse" aria-label="গুদাম">
-                    <option v-for="w in warehouses" :key="w.id" :value="w.id">{{ w.name }}</option>
-                </select>
-                <label class="field check"><input v-model="bill.wholesale" type="checkbox" /> পাইকারি দাম</label>
-            </div>
-            <div v-if="!state.user.warehouse_ids.length" class="card amber">আপনাকে কোনো গুদাম দেওয়া হয়নি। মালিককে বলুন স্টাফ তালিকা থেকে গুদাম বেছে দিতে।</div>
-            <div v-if="!variants.length" class="empty">কোনো পণ্য নেই। আগে পণ্য যোগ করুন।</div>
-            <div class="tiles">
-                <button v-for="v in shown" :key="v.id" type="button" class="tile" :class="{ in: count(v.id) !== undefined }" :style="{ opacity: stockOf(v) > 0 ? 1 : 0.5 }" @click="add(v)">
-                    <span>{{ v.product }} · {{ v.label }}</span>
-                    <b>{{ money(listPrice(v)) }}<span v-if="v.kind === 'loose'" class="small">/কেজি</span></b>
-                    <span class="small" :class="stockOf(v) > 0 ? 'muted' : 'red'">স্টক {{ qty(stockOf(v)) }} {{ unit(v.kind) }}</span>
-                </button>
-            </div>
+        <div class="col">
+            <section v-show="show(1)" class="card step">
+                <header><b>1</b><div><h2>কাস্টমার বাছুন</h2><small>বাকি রাখলে কাস্টমার লাগবে। নগদ হলে খালি রাখুন</small></div><Icon name="users" :size="22" /></header>
+                <div class="tools" style="align-items: flex-start">
+                    <div class="grow"><PartyPicker ref="picker" v-model="bill.party" placeholder="নগদ ক্রেতা — কাস্টমার খুঁজুন (F4)" /></div>
+                    <button v-if="!bill.party && can('sell')" type="button" @click="picker.add()"><Icon name="addUser" />নতুন কাস্টমার</button>
+                </div>
+            </section>
+
+            <section v-show="show(2)" class="card step">
+                <header><b>2</b><div><h2>পণ্য যোগ করুন</h2><small>নাম লিখুন, অথবা নিচের পণ্যে চাপ দিন</small></div><Icon name="box" :size="22" /></header>
+                <div class="tools">
+                    <input ref="search" v-model="q" class="grow" type="search" placeholder="পণ্য খুঁজুন (F2)" aria-label="পণ্য খুঁজুন" @keydown.enter.prevent="enter" />
+                    <select v-if="warehouses.length > 1" v-model.number="state.warehouse" aria-label="গুদাম">
+                        <option v-for="w in warehouses" :key="w.id" :value="w.id">{{ w.name }}</option>
+                    </select>
+                    <label class="field check"><input v-model="bill.wholesale" type="checkbox" /> পাইকারি দাম</label>
+                </div>
+                <div v-if="!state.user.warehouse_ids.length" class="amber">আপনাকে কোনো গুদাম দেওয়া হয়নি। মালিককে বলুন স্টাফ তালিকা থেকে গুদাম বেছে দিতে।</div>
+                <div v-if="!variants.length" class="empty">কোনো পণ্য নেই। আগে পণ্য যোগ করুন।</div>
+                <div class="tiles">
+                    <button v-for="v in shown" :key="v.id" type="button" class="tile" :class="{ in: count(v.id) !== undefined }" :style="{ opacity: stockOf(v) > 0 ? 1 : 0.5 }" @click="add(v)">
+                        <span class="chip" :class="v.kind === 'loose' ? 'amber' : 'teal'"><Icon name="bag" :size="19" /></span>
+                        <span>
+                            <span class="n">{{ v.product }} · {{ v.label }}</span>
+                            <strong>{{ money(listPrice(v)) }}</strong><span v-if="v.kind === 'loose'" class="small">/কেজি</span>
+                            <span class="small" :class="stockOf(v) > 0 ? 'muted' : 'red'" style="display: block">স্টক {{ qty(stockOf(v)) }} {{ unit(v.kind) }}</span>
+                        </span>
+                    </button>
+                </div>
+            </section>
+
+            <section v-show="show(3)" class="card step">
+                <header><b>3</b><div><h2>পরিমাণ ও দর মিলিয়ে নিন</h2><small>+ − চাপুন বা সংখ্যা লিখুন</small></div><Icon name="list" :size="22" /></header>
+                <div v-if="!bill.items.length" class="empty">উপরের ধাপ থেকে পণ্য বাছুন</div>
+                <div v-else class="sheet cart">
+                    <div class="hd"><span>পণ্য</span><span>পরিমাণ</span><span>দর (৳)</span><span class="right">মোট</span><span></span></div>
+                    <div v-for="(l, i) in bill.items" :key="l.variant_id" class="ln">
+                        <div class="name">
+                            <b>{{ l.name }}</b>
+                            <span v-if="Number(l.qty) > l.stock" class="err" style="display: block">গুদামে আছে {{ qty(l.stock) }} {{ unit(l.kind) }}</span>
+                        </div>
+                        <label>
+                            <small>{{ l.kind === 'pack' ? 'পরিমাণ' : 'কেজি' }}</small>
+                            <span v-if="l.kind === 'pack'" class="stepper">
+                                <button type="button" aria-label="কমান" @click="step(l, -1)">−</button>
+                                <input v-model="l.qty" type="number" inputmode="numeric" min="1" step="1" aria-label="পরিমাণ" />
+                                <button type="button" aria-label="বাড়ান" @click="step(l, 1)">+</button>
+                            </span>
+                            <input v-else v-model="l.qty" type="number" inputmode="decimal" step="any" min="0" aria-label="কেজি" placeholder="কেজি" @input="byQty(l)" />
+                        </label>
+                        <label><small>দর (৳)</small><input v-model="l.price" type="number" inputmode="decimal" step="any" min="0" aria-label="দর" :disabled="!can('price_change')" @input="l.kind === 'loose' && byQty(l)" /></label>
+                        <label v-if="l.kind === 'loose'"><small>টাকা</small><input v-model="l.amount" type="number" inputmode="decimal" step="any" min="0" aria-label="টাকা" placeholder="টাকা" @input="byAmount(l)" /></label>
+                        <b v-else class="amt">{{ money(lineTotal(l)) }}</b>
+                        <button type="button" class="x" :aria-label="`${l.name} বাদ দিন`" @click="bill.items.splice(i, 1)">×</button>
+                    </div>
+                </div>
+            </section>
         </div>
 
-        <div ref="cartBox" class="card cart">
-            <PartyPicker ref="picker" v-model="bill.party" placeholder="নগদ ক্রেতা — কাস্টমার খুঁজুন (F4)" />
-            <div v-if="!bill.items.length" class="empty">বাম পাশ থেকে পণ্য বাছুন</div>
-            <div v-for="(l, i) in bill.items" :key="l.variant_id" class="item">
-                <div class="tools" style="justify-content: space-between">
-                    <b>{{ l.name }}</b>
-                    <button type="button" class="link red" :aria-label="`${l.name} বাদ দিন`" @click="bill.items.splice(i, 1)">✕</button>
+        <section v-show="show(4)" ref="payBox" class="card step panel">
+            <header><b>4</b><div><h2>টাকা নিন ও সেভ করুন</h2><small>কীভাবে দিলেন এবং কত দিলেন</small></div><Icon name="wallet" :size="22" /></header>
+            <div v-if="!bill.items.length" class="empty">পণ্য যোগ করলে এখানে হিসাব আসবে</div>
+            <template v-else>
+                <div class="pay">
+                    <button v-for="a in accounts.slice(0, 3)" :key="a.id" type="button" :class="{ on: tendered.length === 1 && tendered[0].account_id === a.id }" @click="pay(a.id, total)">
+                        <Icon :name="a.name.includes('ক্যাশ') ? 'cash' : a.name.includes('ব্যাংক') ? 'bank' : 'mobile'" :size="22" />{{ a.name }}
+                    </button>
                 </div>
-                <div class="inputs">
-                    <div v-if="l.kind === 'pack'" class="stepper">
-                        <button type="button" aria-label="কমান" @click="step(l, -1)">−</button>
-                        <input v-model="l.qty" type="number" inputmode="numeric" min="1" step="1" aria-label="পরিমাণ" />
-                        <button type="button" aria-label="বাড়ান" @click="step(l, 1)">+</button>
-                    </div>
-                    <label v-else class="field small">কেজি<input v-model="l.qty" type="number" inputmode="decimal" step="any" min="0" @input="byQty(l)" /></label>
-                    <label class="field small">দর<input v-model="l.price" type="number" inputmode="decimal" step="any" min="0" :disabled="!can('price_change')" @input="l.kind === 'loose' && byQty(l)" /></label>
-                    <label v-if="l.kind === 'loose'" class="field small">টাকা<input v-model="l.amount" type="number" inputmode="decimal" step="any" min="0" @input="byAmount(l)" /></label>
-                    <div v-else class="right" style="align-self: center"><b>{{ money(lineTotal(l)) }}</b></div>
-                </div>
-                <span v-if="Number(l.qty) > l.stock" class="err">গুদামে আছে {{ qty(l.stock) }} {{ unit(l.kind) }}</span>
-            </div>
-
-            <template v-if="bill.items.length">
+                <button v-if="bill.party" type="button" :class="{ pri: !bill.payments.length }" @click="bill.payments = []">পুরো বাকিতে</button>
                 <div class="form" style="grid-template-columns: 1fr 1fr">
                     <label class="field">ছাড় (৳)<input v-model="bill.discount" type="number" inputmode="decimal" step="any" min="0" /></label>
                     <label class="field">ভাড়া/অন্যান্য (৳)<input v-model="bill.extra" type="number" inputmode="decimal" step="any" min="0" /></label>
                 </div>
-                <div>
-                    <div class="line"><span>পণ্যের দাম</span><span>{{ money(subtotal) }}</span></div>
-                    <div class="line total"><span>মোট</span><span>{{ money(total) }}</span></div>
-                </div>
-                <div class="tools">
-                    <button v-for="a in accounts" :key="a.id" type="button" class="sm" :class="{ pri: tendered.length === 1 && tendered[0].account_id === a.id }" @click="pay(a.id, total)">{{ a.name }}-এ পুরো</button>
-                    <button v-if="bill.party" type="button" class="sm" :class="{ pri: !bill.payments.length }" @click="bill.payments = []">পুরো বাকি</button>
-                </div>
+                <div class="line"><span>পণ্যের মোট</span><b>{{ money(subtotal) }}</b></div>
+                <div class="total-box"><span>দিতে হবে</span><b>{{ money(total) }}</b></div>
                 <div v-for="(p, i) in bill.payments" :key="i" class="tools" style="flex-wrap: nowrap">
                     <select v-model.number="p.account_id" style="width: 130px" aria-label="মাধ্যম"><option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option></select>
                     <input v-model="p.amount" type="number" inputmode="decimal" step="any" min="0" class="grow" aria-label="জমা টাকা" />
-                    <button type="button" class="sm" aria-label="বাদ দিন" @click="bill.payments.splice(i, 1)">✕</button>
+                    <button type="button" class="x" aria-label="বাদ দিন" @click="bill.payments.splice(i, 1)">×</button>
                 </div>
-                <button type="button" class="link" @click="addPayment">+ টাকা জমা / আরেকটি মাধ্যম</button>
+                <button type="button" class="link" @click="addPayment">+ কাস্টমার কত দিলেন লিখুন</button>
                 <div>
-                    <div v-if="due" class="line total red"><span>বাকি</span><span>{{ money(due) }}</span></div>
+                    <div v-if="due" class="line total red"><span>এই বিলে বাকি</span><span>{{ money(due) }}</span></div>
+                    <div v-if="due && bill.party" class="line"><span>সেভ করলে মোট বাকি</span><b class="red">{{ money(round(bill.party.balance + due)) }}</b></div>
                     <label v-if="over && bill.party?.balance > 0" class="field check"><input v-model="bill.toDue" type="checkbox" /> বাড়তি টাকা আগের বকেয়ায় জমা ({{ money(Math.min(over, bill.party.balance)) }})</label>
                     <div v-if="change" class="line total green"><span>ফেরত দিন</span><span>{{ money(change) }}</span></div>
                 </div>
@@ -269,19 +310,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keys));
                 </div>
                 <label v-if="state.app.sms_enabled && bill.party" class="field check"><input v-model="bill.sms" type="checkbox" /> কাস্টমারকে SMS (নিয়ম অনুযায়ী)</label>
                 <span v-if="problem" class="err">{{ problem }}</span>
-                <button type="button" class="pri" style="min-height: 52px; font-size: 18px" :disabled="saving || !!problem" @click="save()">{{ saving ? 'সেভ হচ্ছে…' : `বিক্রি সেভ করুন · ${money(total)}` }}</button>
+                <button type="button" class="pri big-btn" :disabled="saving || !!problem" @click="save()">{{ saving ? 'সেভ হচ্ছে…' : `বিক্রি সেভ করুন · ${money(total)}` }}</button>
+                <button type="button" :disabled="saving || !!problem" @click="save(true)"><Icon name="print" />সেভ ও মেমো প্রিন্ট</button>
                 <div class="tools">
-                    <button type="button" class="grow" :disabled="saving || !!problem" @click="save(true)">সেভ ও প্রিন্ট</button>
-                    <button type="button" @click="hold">হোল্ড (F8)</button>
+                    <button type="button" class="grow" @click="hold"><Icon name="hold" />পরে করব, হোল্ড (F8)</button>
                     <button type="button" class="danger" @click="clear">খালি</button>
                 </div>
             </template>
-        </div>
+        </section>
+    </div>
+
+    <div class="wizard-nav">
+        <button v-if="stepNo > 1" type="button" @click="go(stepNo - 1)">পেছনে</button>
+        <button v-if="stepNo < 4" type="button" class="pri" @click="go(stepNo + 1)">পরের ধাপ{{ bill.items.length ? ` · ${money(total)}` : '' }}</button>
     </div>
 
     <div v-if="bill.items.length" class="posbar">
         <span>{{ bill.items.length }}টি পণ্য · <b>{{ money(total) }}</b></span>
-        <button type="button" class="pri" @click="cartBox.scrollIntoView({ behavior: 'smooth' })">বিল দেখুন</button>
+        <button type="button" class="pri" @click="payBox.scrollIntoView({ behavior: 'smooth' })">টাকা নিন</button>
     </div>
 
     <Modal v-if="last" title="বিক্রি সেভ হয়েছে" @close="last = null">

@@ -43,7 +43,7 @@ async function add() {
     if (made?.id) pick(made);
 }
 
-defineExpose({ focus: () => { emit('update:modelValue', null); setTimeout(() => input.value?.focus()); } });
+defineExpose({ add, focus: () => { emit('update:modelValue', null); setTimeout(() => input.value?.focus()); } });
 </script>
 
 <template>

@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue';
 import { get, post } from '../api';
 import { state, toast } from '../store';
 
+const props = defineProps({ section: String });
 const data = ref(null);
 const apiKey = ref('');
 const testNumber = ref('');
@@ -27,7 +28,7 @@ const check = async () => (balance.value = (await get('sms/balance')).balance);
 <template>
     <div v-if="!data" class="empty">লোড হচ্ছে…</div>
     <form v-else style="display: flex; flex-direction: column; gap: 16px" @submit.prevent="save">
-        <section class="card">
+        <section v-if="section === 'api'" class="card">
             <h2>Bulk SMS BD সংযোগ</h2>
             <label class="field check"><input v-model="data.enabled" type="checkbox" /> SMS চালু করুন</label>
             <div class="form" style="margin-top: 8px">
@@ -37,7 +38,7 @@ const check = async () => (balance.value = (await get('sms/balance')).balance);
                 <label class="field">Sender ID<input v-model="data.sender_id" maxlength="30" /></label>
             </div>
         </section>
-        <section class="card">
+        <section v-if="section === 'rules'" class="card">
             <h2>কোন কাজে SMS যাবে</h2>
             <p class="muted small">লেখায় ব্যবহার করা যায়: {customer} {amount} {due} {memo} {shop} {date} {password} {collected} {items}</p>
             <div v-for="(e, key) in data.events" :key="key" class="item" style="margin-top: 12px">
@@ -48,7 +49,7 @@ const check = async () => (balance.value = (await get('sms/balance')).balance);
         </section>
         <button type="submit" class="pri">সেভ করুন</button>
     </form>
-    <section v-if="data && state.app.sms_enabled" class="card">
+    <section v-if="data && section === 'api' && state.app.sms_enabled" class="card">
         <h2>পরীক্ষা</h2>
         <div class="tools">
             <input v-model="testNumber" type="tel" inputmode="numeric" placeholder="01XXXXXXXXX" aria-label="পরীক্ষার নম্বর" />

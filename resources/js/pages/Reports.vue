@@ -5,6 +5,7 @@ import PartyPicker from '../components/PartyPicker.vue';
 import { can } from '../store';
 import { daysAgo, monthStart, today } from '../util';
 
+const props = defineProps({ only: Array });
 const list = ref([]);
 const warehouses = ref([]);
 const group = ref('');
@@ -15,7 +16,7 @@ const warehouse = ref('');
 const party = ref(null);
 const report = ref(null);
 
-const groups = computed(() => [...new Set(list.value.map((r) => r.group))]);
+const groups = computed(() => [...new Set(list.value.map((r) => r.group))].filter((g) => !props.only || props.only.includes(g)));
 const inGroup = computed(() => list.value.filter((r) => r.group === group.value));
 const statement = computed(() => (key.value.startsWith('statement_') ? key.value.split('_')[1] : null));
 const params = () => ({ from: from.value, to: to.value, warehouse_id: warehouse.value, party_id: statement.value ? party.value?.id : '' });
@@ -46,7 +47,7 @@ const everything = () => download('reports/all.xlsx', 'সব হিসাব.xl
 </script>
 
 <template>
-    <div class="tabs noprint">
+    <div v-if="groups.length > 1" class="tabs noprint">
         <button v-for="g in groups" :key="g" type="button" class="sm" :class="{ on: group === g }" @click="group = g">{{ g }}</button>
     </div>
     <div class="tools noprint">

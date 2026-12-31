@@ -30,6 +30,7 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:600,1'])->group(function 
     Route::delete('profile/devices/{id}', [AuthController::class, 'removeDevice']);
 
     Route::get('dashboard', [ReportController::class, 'dashboard']);
+    Route::get('alerts', [ReportController::class, 'alerts']);
     Route::get('reports', [ReportController::class, 'list']);
     Route::get('reports/all.xlsx', [ReportController::class, 'exportAll']);
     Route::get('reports/{key}', [ReportController::class, 'show']);
@@ -91,6 +92,7 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:600,1'])->group(function 
     Route::get('activity', [StaffController::class, 'activity']);
 
     Route::post('settings/shop', [SettingController::class, 'shop']);
+    Route::post('settings/alerts', [SettingController::class, 'alerts']);
     Route::get('settings/sms', [SettingController::class, 'sms']);
     Route::post('settings/sms', [SettingController::class, 'saveSms']);
     Route::post('sms/test', [SettingController::class, 'smsTest']);

@@ -30,7 +30,7 @@ async function request(method, url, body, { quiet = false, blob = false } = {}) 
             setToken('');
             location.assign('/login');
         }
-        if (res.status === 403 && data.code === 'change_password') location.assign('/profile');
+        if (res.status === 403 && data.code === 'change_password' && location.pathname !== '/profile') location.assign('/profile');
         const first = data.errors ? Object.values(data.errors)[0][0] : null;
         const message =
             first ||

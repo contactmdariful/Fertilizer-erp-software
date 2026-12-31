@@ -14,3 +14,12 @@ export const date = (v) => (v && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10).s
 export const uuid = () =>
     crypto.randomUUID?.() ??
     '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
+
+/** Short form for chart labels and targets: 5000000 → ৳50 লাখ */
+export function shortMoney(n) {
+    const v = Math.abs(Number(n) || 0);
+    const sign = n < 0 ? '-' : '';
+    if (v >= 1e7) return `${sign}৳${round(v / 1e7, 2)} কোটি`;
+    if (v >= 1e5) return `${sign}৳${round(v / 1e5, 2)} লাখ`;
+    return money(n);
+}

@@ -37,6 +37,18 @@ class SettingController extends Controller
         return ['ok' => true];
     }
 
+    public function alerts(Request $r)
+    {
+        $this->ownerOnly();
+        $data = $r->validate(['sales_target' => 'nullable|numeric|min:0|max:10000000000', 'default_credit_limit' => 'nullable|numeric|min:0|max:10000000000']);
+        foreach (['sales_target', 'default_credit_limit'] as $key) {
+            $this->put($key, (string) ($data[$key] ?? 0));
+        }
+        Ledger::audit('settings', 'বিক্রির লক্ষ্য ও বাকির সীমা');
+
+        return ['ok' => true];
+    }
+
     public function sms()
     {
         $this->ownerOnly();
