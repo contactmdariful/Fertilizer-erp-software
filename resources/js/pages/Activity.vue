@@ -7,7 +7,7 @@ const staff = ref([]);
 const filter = reactive({ user_id: '' });
 onMounted(async () => (staff.value = await get('staff')));
 const actions = {
-    login: 'লগইন', sale_void: 'বিল বাতিল', sale_return: 'বিক্রি ফেরত', price_changed: 'দাম বদলে বিক্রি', price_list_changed: 'মূল্য তালিকা বদল',
+    login: 'লগইন', sale_void: 'বিল বাতিল', sale_return: 'বিক্রি ফেরত', price_changed: 'দাম বদলে বিক্রি', price_change: 'কেনার সময় দাম বদল', price_list_changed: 'মূল্য তালিকা বদল',
     purchase_void: 'চালান বাতিল', purchase_return: 'কেনা ফেরত', stock_adjust: 'স্টক সমন্বয়', stock_opening: 'শুরুর স্টক', transfer_cancelled: 'স্থানান্তর বাতিল',
     payment_void: 'পেমেন্ট বাতিল', expense_void: 'খরচ বাতিল', money_move_void: 'টাকা স্থানান্তর বাতিল', day_closed: 'দিন বন্ধ', export: 'রিপোর্ট বের করা',
     staff_created: 'স্টাফ যোগ', staff_updated: 'স্টাফ বদল', staff_reset: 'পাসওয়ার্ড রিসেট', staff_disable: 'অ্যাকাউন্ট বন্ধ', staff_enable: 'অ্যাকাউন্ট চালু', staff_logout: 'জোর করে লগআউট',

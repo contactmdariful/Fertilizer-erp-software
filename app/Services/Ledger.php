@@ -36,6 +36,20 @@ class Ledger
         return (int) DB::table('stocks')->where('variant_id', $variantId)->sum('qty');
     }
 
+    /** A quantity as typed, in stored units. Bags and packets are whole numbers only. */
+    public static function qty(object $v, mixed $input): int
+    {
+        $units = Num::units($v, $input);
+        if ($v->kind === 'pack' && abs((float) $input - $units) > 0.000001) {
+            self::fail("{$v->name}: পরিমাণ পূর্ণসংখ্যায় দিন");
+        }
+        if ($units === 0 && (float) $input != 0.0) {
+            self::fail("{$v->name}: পরিমাণ খুব কম");
+        }
+
+        return $units;
+    }
+
     /** Move stock in one warehouse; refuses to go below zero. */
     public static function stock(object $v, int $warehouseId, int $qty, int $cost, string $type, string $refType, int $refId, string $date): void
     {
@@ -54,18 +68,30 @@ class Ledger
         ]);
     }
 
-    /** Fold incoming goods (or remove them, with negative values) into the weighted average cost. Call BEFORE the stock move. */
-    public static function reaverage(object $v, int $qty, int $value): void
+    /**
+     * Fold incoming goods (or remove them, with negative values) into the weighted average cost. Call BEFORE the stock move.
+     * Money the average cannot carry (nothing left to hold it, or it would go below zero) is written down as a
+     * "revalue" row, so it shows in profit instead of disappearing.
+     */
+    public static function reaverage(object $v, int $qty, int $value, int $warehouseId, string $refType, int $refId, string $date): void
     {
         $have = self::onHand($v->id);
         $newQty = $have + $qty;
-        if ($newQty <= 0) {
-            return; // keep the last known cost
+        $scale = $v->kind === 'loose' ? 1000 : 1;
+        $expected = $have * (float) $v->avg_cost / $scale + $value;
+        if ($newQty > 0) { // with nothing left the last known cost is kept
+            $avg = round(max(0, $expected / $newQty * $scale), 4);
+            DB::table('variants')->where('id', $v->id)->update(['avg_cost' => $avg]);
+            $v->avg_cost = $avg;
         }
-        $oldValue = $v->kind === 'loose' ? $have * (float) $v->avg_cost / 1000 : $have * (float) $v->avg_cost;
-        $avg = max(0, ($oldValue + $value) / $newQty * ($v->kind === 'loose' ? 1000 : 1));
-        DB::table('variants')->where('id', $v->id)->update(['avg_cost' => round($avg, 4)]);
-        $v->avg_cost = round($avg, 4);
+        $lost = $newQty <= 0 || $expected < 0 ? (int) round(-$expected) : 0;
+        if ($lost !== 0) {
+            DB::table('stock_moves')->insert([
+                'variant_id' => $v->id, 'warehouse_id' => $warehouseId, 'qty' => 0, 'cost' => $lost, 'type' => 'revalue',
+                'ref_type' => $refType, 'ref_id' => $refId, 'date' => $date, 'user_id' => auth()->id(),
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
     }
 
     public static function party(int $partyId, int $amount, string $type, string $refType, int $refId, string $date, ?string $note = null): void
@@ -99,9 +125,9 @@ class Ledger
     {
         $where = ['ref_type' => $refType, 'ref_id' => $refId];
         $today = now()->toDateString();
-        foreach (DB::table('stock_moves')->where($where)->where('type', 'not like', 'void%')->orderByDesc('id')->get() as $m) {
+        foreach (DB::table('stock_moves')->where($where)->whereNotIn('type', ['void', 'revalue'])->orderByDesc('id')->get() as $m) {
             $v = self::variant($m->variant_id);
-            self::reaverage($v, -$m->qty, -$m->cost); // keep the average cost in step with what comes back or leaves
+            self::reaverage($v, -$m->qty, -$m->cost, $m->warehouse_id, $refType, $refId, $today); // keep the average cost in step with what comes back or leaves
             self::stock($v, $m->warehouse_id, -$m->qty, -$m->cost, 'void', $refType, $refId, $m->date);
         }
         foreach (DB::table('party_entries')->where($where)->where('type', '!=', 'void')->get() as $e) {

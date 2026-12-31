@@ -106,7 +106,8 @@ const step = (l, by) => {
     else l.qty = Math.min(next, l.stock);
 };
 const byQty = (l) => (l.amount = l.qty ? lineTotal(l) : '');
-const byAmount = (l) => (l.qty = l.price > 0 && l.amount ? round(l.amount / l.price, 3) : '');
+// round the weight down to the gram, so "100 taka of urea" never bills 100.01
+const byAmount = (l) => (l.qty = l.price > 0 && l.amount ? Math.floor((l.amount / l.price) * 1000 + 1e-6) / 1000 : '');
 
 function enter() {
     if (shown.value.length) {
@@ -125,20 +126,24 @@ const addPayment = () => bill.payments.push({ account_id: accounts.value.find((a
 function payload() {
     let left = total.value;
     let extra = toOldDue.value;
-    let extraAccount = null;
+    const extras = [];
     const payments = [];
     for (const p of tendered.value) {
         const amount = Number(p.amount) || 0;
         const use = round(Math.min(amount, Math.max(0, left)));
         left = round(left - use);
         if (use > 0) payments.push({ account_id: p.account_id, amount: use });
-        if (amount > use && extra > 0) extraAccount = p.account_id;
+        const more = round(Math.min(amount - use, extra));
+        if (more > 0) {
+            extras.push({ account_id: p.account_id, amount: more });
+            extra = round(extra - more);
+        }
     }
     return {
         uuid: bill.uuid, warehouse_id: state.warehouse, party_id: bill.party?.id, date: bill.date,
         items: bill.items.map((l) => ({ variant_id: l.variant_id, qty: Number(l.qty), price: Number(l.price) })),
         discount: Number(bill.discount) || 0, extra: Number(bill.extra) || 0, payments, note: bill.note, sms: bill.sms, held_id: bill.held_id,
-        ...(extra > 0 && extraAccount ? { extra_collection: extra, extra_account_id: extraAccount } : {}),
+        extra_collections: extras,
     };
 }
 

@@ -50,7 +50,9 @@ class ReportController extends Controller
     private function report(Request $r, string $key): array
     {
         // a statement of one party may be printed by anyone who handles that party's money
-        $statement = str_starts_with($key, 'statement_') && $this->me()->may($key === 'statement_customer' ? 'sell' : 'money');
+        $statement = str_starts_with($key, 'statement_') && ($key === 'statement_customer'
+            ? $this->me()->may('sell') || $this->me()->may('money')
+            : $this->me()->may('money') || $this->me()->may('purchase'));
         abort_unless(isset(Reports::LIST[$key]), 404);
         abort_unless($statement || $this->allowed($key), 403, 'এই রিপোর্ট দেখার অনুমতি নেই');
 
@@ -214,7 +216,10 @@ class ReportController extends Controller
         // last 14 days of net sales for the chart
         $since = now()->subDays(13)->toDateString();
         $byDay = DB::table('sales')->whereIn('warehouse_id', $wh)->where('status', 'active')->where('date', '>=', $since)
-            ->selectRaw('date, sum(total) a')->groupBy('date')->pluck('a', 'date')->mapWithKeys(fn ($a, $d) => [substr($d, 0, 10) => $a]);
+            ->selectRaw('date, sum(total) a')->groupBy('date')->pluck('a', 'date')->mapWithKeys(fn ($a, $d) => [substr($d, 0, 10) => (int) $a])->all();
+        foreach (DB::table('sale_returns')->whereIn('warehouse_id', $wh)->where('date', '>=', $since)->selectRaw('date, sum(total) a')->groupBy('date')->pluck('a', 'date') as $d => $a) {
+            $byDay[substr($d, 0, 10)] = ($byDay[substr($d, 0, 10)] ?? 0) - (int) $a;
+        }
         $chart = [];
         for ($i = 13; $i >= 0; $i--) {
             $d = now()->subDays($i);
@@ -223,8 +228,8 @@ class ReportController extends Controller
 
         $top = DB::table('sales')->join('sale_items as i', 'i.sale_id', '=', 'sales.id')->join('variants as v', 'v.id', '=', 'i.variant_id')
             ->join('products as p', 'p.id', '=', 'v.product_id')->whereIn('sales.warehouse_id', $wh)->where('sales.status', 'active')->whereBetween('sales.date', [$from, $to])
-            ->selectRaw('p.name, v.label, v.kind, sum(i.qty - i.returned_qty) qty, sum(i.total) total')->groupBy('v.id', 'p.name', 'v.label', 'v.kind')->orderByDesc('total')->limit(6)->get()
-            ->map(fn ($t) => ['name' => $t->name.' · '.$t->label, 'qty' => Num::show($t->kind, $t->qty).($t->kind === 'loose' ? ' কেজি' : 'টি'), 'total' => Num::tk($t->total)]);
+            ->selectRaw('p.name, v.label, v.kind, sum(i.qty - i.returned_qty) qty, sum(i.total * 1.0 * (i.qty - i.returned_qty) / i.qty) total')->groupBy('v.id', 'p.name', 'v.label', 'v.kind')->orderByDesc('total')->limit(6)->get()
+            ->map(fn ($t) => ['name' => $t->name.' · '.$t->label, 'qty' => Num::show($t->kind, $t->qty).($t->kind === 'loose' ? ' কেজি' : 'টি'), 'total' => Num::tk(round($t->total))]);
 
         $stock = DB::table('warehouses as w')->leftJoin('stocks as s', 's.warehouse_id', '=', 'w.id')->leftJoin('variants as v', 'v.id', '=', 's.variant_id')
             ->whereIn('w.id', $wh)->selectRaw("w.id, w.name, sum(case when v.kind = 'loose' then s.qty else s.qty * v.weight_g end) grams")->groupBy('w.id', 'w.name')->orderBy('w.id')->get()
@@ -238,8 +243,9 @@ class ReportController extends Controller
             $aged = Reports::aging($p->id, $p->balance);
             $old = $aged[1] + $aged[2] + $aged[3];
             $over = $p->credit_limit > 0 && $p->balance > $p->credit_limit;
+            $promised = $p->promise_date && substr($p->promise_date, 0, 10) <= now()->toDateString();
             $reminders[] = ['id' => $p->id, 'name' => $p->name, 'mobile' => $p->mobile, 'due' => Num::tk($p->balance),
-                'old' => Num::tk($old), 'over' => $over, 'rank' => [$over, $old, $p->balance]];
+                'old' => Num::tk($old), 'over' => $over, 'promised' => $promised, 'rank' => [$over, $promised, $old, $p->balance]];
         }
         usort($reminders, fn ($a, $b) => $b['rank'] <=> $a['rank']);
         $reminders = array_map(fn ($r) => array_diff_key($r, ['rank' => 1]), array_slice($reminders, 0, 5));
@@ -252,8 +258,9 @@ class ReportController extends Controller
 
         // sales of the period just before, to show the change
         $days = (int) round((strtotime($to) - strtotime($from)) / 86400) + 1;
-        $previous = DB::table('sales')->whereIn('warehouse_id', $wh)->where('status', 'active')
-            ->whereBetween('date', [date('Y-m-d', strtotime("$from -$days day")), date('Y-m-d', strtotime("$from -1 day"))])->sum('total');
+        $before = [date('Y-m-d', strtotime("$from -$days day")), date('Y-m-d', strtotime("$from -1 day"))];
+        $previous = (int) DB::table('sales')->whereIn('warehouse_id', $wh)->where('status', 'active')->whereBetween('date', $before)->sum('total')
+            - (int) DB::table('sale_returns')->whereIn('warehouse_id', $wh)->whereBetween('date', $before)->sum('total');
         $cards['sales_previous'] = Num::tk((int) $previous);
 
         $month = null;
@@ -269,7 +276,9 @@ class ReportController extends Controller
         if ($u->may('purchase') || $u->may('reports')) {
             $purchases = DB::table('purchases')->join('parties', 'parties.id', '=', 'purchases.party_id')->whereIn('warehouse_id', $wh)
                 ->where('status', 'active')->whereBetween('date', [$from, $to]);
-            $bought = ['count' => (clone $purchases)->count(), 'total' => Num::tk((int) (clone $purchases)->sum('total')),
+            $sentBack = (int) DB::table('purchase_returns as r')->join('purchases', 'purchases.id', '=', 'r.purchase_id')
+                ->whereIn('purchases.warehouse_id', $wh)->whereBetween('r.date', [$from, $to])->sum('r.total');
+            $bought = ['count' => (clone $purchases)->count(), 'total' => Num::tk((int) (clone $purchases)->sum('total') - $sentBack),
                 'rows' => $purchases->orderByDesc('purchases.id')->limit(3)->get(['parties.name', 'purchases.total'])
                     ->map(fn ($p) => ['name' => $p->name, 'total' => Num::tk($p->total)])];
         }
@@ -297,7 +306,9 @@ class ReportController extends Controller
         if ($u->may('reports')) {
             $staff = DB::table('sales')->join('users', 'users.id', '=', 'sales.user_id')->whereIn('warehouse_id', $wh)->where('status', 'active')
                 ->whereBetween('date', [$from, $to])->selectRaw('users.name, sum(sales.total) a')->groupBy('users.id', 'users.name')->orderByDesc('a')->limit(5)->get()
-                ->map(fn ($x) => ['name' => $x->name, 'total' => Num::tk((int) $x->a)]);
+                ->map(fn ($x) => ['name' => $x->name, 'total' => Num::tk((int) $x->a - (int) DB::table('sale_returns')
+                    ->join('sales', 'sales.id', '=', 'sale_returns.sale_id')->join('users', 'users.id', '=', 'sales.user_id')->where('users.name', $x->name)
+                    ->whereIn('sales.warehouse_id', $wh)->whereBetween('sale_returns.date', [$from, $to])->sum('sale_returns.total'))]);
         }
 
         return ['cards' => $cards, 'month' => $month, 'bought' => $bought, 'by_account' => $byAccount, 'by_product' => $byProduct, 'staff' => $staff,
@@ -321,6 +332,14 @@ class ReportController extends Controller
             if ($low) {
                 $list[] = ['text' => "{$low}টি পণ্যের স্টক কম", 'to' => '/stock'];
             }
+        }
+        $negative = $u->may('money') ? DB::table('accounts')->where('active', true)->where('balance', '<', 0)->pluck('name') : collect();
+        foreach ($negative as $name) {
+            $list[] = ['text' => "{$name} অ্যাকাউন্টে ব্যালান্স ঋণাত্মক — শুরুর টাকা বা লেনদেন যাচাই করুন", 'to' => '/accounts'];
+        }
+        $promised = DB::table('parties')->where('type', 'customer')->where('balance', '>', 0)->whereDate('promise_date', '<=', now()->toDateString())->count();
+        if ($promised && ($u->may('sell') || $u->may('money') || $u->may('reports'))) {
+            $list[] = ['text' => "{$promised} জনের টাকা দেওয়ার তারিখ হয়েছে", 'to' => '/dues'];
         }
         $over = DB::table('parties')->where('type', 'customer')->where('credit_limit', '>', 0)->whereColumn('balance', '>', 'credit_limit')->count();
         if ($over && ($u->may('sell') || $u->may('money') || $u->may('reports'))) {

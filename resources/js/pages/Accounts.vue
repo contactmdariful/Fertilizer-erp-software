@@ -56,6 +56,7 @@ async function cancel(row) {
     if (done) {
         load();
         moves.value.reload();
+        ledger.value?.reload();
     }
 }
 const types = { transfer: 'স্থানান্তর', deposit: 'মালিকের জমা', withdraw: 'উত্তোলন' };

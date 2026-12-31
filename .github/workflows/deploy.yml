@@ -36,7 +36,7 @@ jobs:
         run: |
           composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
           mkdir -p release
-          cp -r app bootstrap config database public resources routes vendor artisan composer.json composer.lock .htaccess release/
+          cp -r app bootstrap config database lang public resources routes vendor artisan composer.json composer.lock .htaccess release/
           rm -f release/bootstrap/cache/*.php release/public/hot
           mkdir -p release/storage/app/private release/storage/logs release/storage/framework/{cache/data,sessions,views} release/bootstrap/cache
       - uses: actions/upload-artifact@v4

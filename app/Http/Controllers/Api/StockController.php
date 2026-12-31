@@ -44,6 +44,7 @@ class StockController extends Controller
             'note' => 'nullable|string|max:250',
         ]);
         $from = $this->warehouse((int) $data['from_warehouse_id']);
+        abort_unless(DB::table('warehouses')->where('id', $data['to_warehouse_id'])->where('active', true)->exists(), 422, 'যে গুদামে পাঠাচ্ছেন সেটি বন্ধ আছে');
 
         return $this->once($r, 'transfers', function (string $uuid) use ($r, $data, $from) {
             $date = $this->entryDate($r);
@@ -53,7 +54,7 @@ class StockController extends Controller
             ]);
             foreach ($data['items'] as $item) {
                 $v = Ledger::variant((int) $item['variant_id']);
-                $qty = Num::units($v, $item['qty']);
+                $qty = Ledger::qty($v, $item['qty']);
                 $cost = Num::amount($v->kind, $qty, $v->avg_cost);
                 DB::table('transfer_items')->insert(['transfer_id' => $id, 'variant_id' => $v->id, 'qty' => $qty, 'cost' => $cost]);
                 Ledger::stock($v, $from, -$qty, -$cost, 'transfer_out', 'transfer', $id, $date);
@@ -74,11 +75,11 @@ class StockController extends Controller
             $today = now()->toDateString();
             foreach (DB::table('transfer_items')->where('transfer_id', $id)->get() as $item) {
                 $v = Ledger::variant($item->variant_id);
-                $got = isset($given[$item->id]) ? Num::units($v, $given[$item->id]['qty']) : $item->qty;
+                $got = isset($given[$item->id]) ? Ledger::qty($v, $given[$item->id]['qty']) : $item->qty;
                 if ($got > $item->qty) {
                     Ledger::fail("{$v->name}: পাঠানোর চেয়ে বেশি গ্রহণ করা যায় না");
                 }
-                Ledger::reaverage($v, (int) $item->qty, (int) $item->cost);
+                Ledger::reaverage($v, (int) $item->qty, (int) $item->cost, $t->to_warehouse_id, 'transfer', $id, $today);
                 Ledger::stock($v, $t->to_warehouse_id, (int) $item->qty, (int) $item->cost, 'transfer_in', 'transfer', $id, $today);
                 if ($got < $item->qty) { // lost on the way: recorded as a shortage so profit reflects it
                     if (empty($data['note'])) {
@@ -86,7 +87,7 @@ class StockController extends Controller
                     }
                     $lost = $item->qty - $got;
                     $value = (int) round($item->cost * $lost / $item->qty);
-                    Ledger::reaverage($v, -$lost, -$value);
+                    Ledger::reaverage($v, -$lost, -$value, $t->to_warehouse_id, 'transfer', $id, $today);
                     Ledger::stock($v, $t->to_warehouse_id, -$lost, -$value, 'shortage', 'transfer', $id, $today);
                 }
                 DB::table('transfer_items')->where('id', $item->id)->update(['received_qty' => $got]);
@@ -145,7 +146,7 @@ class StockController extends Controller
     /** Break a bag into loose stock, or pack loose stock into packets, within one product. */
     public function repack(Request $r)
     {
-        $this->need('stock', 'price_change');
+        $this->need('stock');
         $data = $r->validate([
             'warehouse_id' => 'required|integer', 'from_variant_id' => 'required|integer', 'to_variant_id' => 'required|integer|different:from_variant_id',
             'from_qty' => 'required|numeric|gt:0', 'to_qty' => 'required|numeric|gt:0', 'note' => 'nullable|string|max:250',
@@ -159,8 +160,8 @@ class StockController extends Controller
             if ($from->product_id !== $to->product_id) {
                 Ledger::fail('একই পণ্যের মধ্যে রূপান্তর করা যায়');
             }
-            $out = Num::units($from, $data['from_qty']);
-            $in = Num::units($to, $data['to_qty']);
+            $out = Ledger::qty($from, $data['from_qty']);
+            $in = Ledger::qty($to, $data['to_qty']);
             $grams = fn ($v, $units) => $v->kind === 'loose' ? $units : $units * $v->weight_g;
             if ($grams($to, $in) > $grams($from, $out)) {
                 Ledger::fail('যত ওজন ভাঙছেন, তার বেশি ওজন তৈরি করা যায় না');
@@ -168,7 +169,7 @@ class StockController extends Controller
             $cost = Num::amount($from->kind, $out, $from->avg_cost);
             $id = $this->operation($uuid, 'repack', $warehouse, $date, $data['note'] ?? null);
             Ledger::stock($from, $warehouse, -$out, -$cost, 'repack_out', 'stock_op', $id, $date);
-            Ledger::reaverage($to, $in, $cost);
+            Ledger::reaverage($to, $in, $cost, $warehouse, 'stock_op', $id, $date);
             Ledger::stock($to, $warehouse, $in, $cost, 'repack_in', 'stock_op', $id, $date);
             DB::table('stock_ops')->where('id', $id)->update([
                 'summary' => "{$from->name} ".Num::show($from->kind, $out)." → {$to->name} ".Num::show($to->kind, $in),
@@ -192,7 +193,7 @@ class StockController extends Controller
         return $this->once($r, 'stock_ops', function (string $uuid) use ($r, $data, $warehouse) {
             $date = $this->entryDate($r);
             $v = Ledger::variant((int) $data['variant_id']);
-            $qty = Num::units($v, $data['qty']);
+            $qty = Ledger::qty($v, $data['qty']);
             $opening = $data['type'] === 'opening';
             if ($opening && $qty < 0) {
                 Ledger::fail('শুরুর স্টক ঋণাত্মক হতে পারে না');
@@ -200,7 +201,7 @@ class StockController extends Controller
             $cost = Num::amount($v->kind, $qty, $opening ? Num::paisa($data['cost_price']) : $v->avg_cost);
             $id = $this->operation($uuid, $data['type'], $warehouse, $date, $data['note'] ?? null);
             if ($opening) {
-                Ledger::reaverage($v, $qty, $cost);
+                Ledger::reaverage($v, $qty, $cost, $warehouse, 'stock_op', $id, $date);
             }
             Ledger::stock($v, $warehouse, $qty, $cost, $data['type'], 'stock_op', $id, $date);
             $summary = $v->name.' '.($qty > 0 ? '+' : '').Num::show($v->kind, $qty);

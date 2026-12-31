@@ -15,10 +15,18 @@ document.head.appendChild(style);
 watch(size, (s) => (style.textContent = `@page{size:${s === 'A4' ? 'A4' : `${s}mm auto`};margin:${s === 'A4' ? '12mm' : '2mm'}}`), { immediate: true });
 onBeforeUnmount(() => style.remove());
 
-const load = async () => (sale.value = await get(`sales/${props.id}`));
+const failed = ref(false);
+const load = async () => {
+    try {
+        sale.value = await get(`sales/${props.id}`);
+    } catch (e) {
+        failed.value = true;
+        if (!e.handled) throw e;
+    }
+};
 onMounted(async () => {
     await load();
-    if (route.query.print) {
+    if (sale.value && route.query.print) {
         await nextTick();
         await document.fonts.ready;
         window.print();
@@ -83,7 +91,7 @@ const active = computed(() => sale.value?.status === 'active');
 </script>
 
 <template>
-    <div v-if="!sale" class="empty">লোড হচ্ছে…</div>
+    <div v-if="!sale" class="empty">{{ failed ? 'এই মেমো খোলা গেল না।' : 'লোড হচ্ছে…' }}</div>
     <template v-else>
         <div class="tools noprint">
             <button type="button" class="pri" @click="print">প্রিন্ট</button>

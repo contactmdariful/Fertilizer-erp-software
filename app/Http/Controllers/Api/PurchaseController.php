@@ -19,8 +19,8 @@ class PurchaseController extends Controller
             'items.*.qty' => 'required|numeric|gt:0|max:10000000', 'items.*.price' => 'required|numeric|min:0|max:100000000',
             'items.*.sale_price' => 'nullable|numeric|min:0|max:100000000',
             'transport' => 'nullable|numeric|min:0', 'labour' => 'nullable|numeric|min:0', 'discount' => 'nullable|numeric|min:0',
-            'paid' => 'nullable|numeric|min:0', 'account_id' => 'nullable|exists:accounts,id',
-            'expense_account_id' => 'nullable|exists:accounts,id',
+            'paid' => 'nullable|numeric|min:0', 'account_id' => ['nullable', $this->activeAccount()],
+            'expense_account_id' => ['nullable', $this->activeAccount()],
             'note' => 'nullable|string|max:250', 'attachment' => 'nullable|image|max:5120',
         ]);
         $warehouse = $this->warehouse((int) $data['warehouse_id']);
@@ -36,10 +36,7 @@ class PurchaseController extends Controller
             $subtotal = 0;
             foreach ($data['items'] as $item) {
                 $v = Ledger::variant((int) $item['variant_id']);
-                $qty = Num::units($v, $item['qty']);
-                if ($qty <= 0 || ($v->kind === 'pack' && (float) $item['qty'] !== (float) $qty)) {
-                    Ledger::fail("{$v->name}: পরিমাণ পূর্ণসংখ্যায় দিন");
-                }
+                $qty = Ledger::qty($v, $item['qty']);
                 $price = Num::paisa($item['price']);
                 $total = Num::amount($v->kind, $qty, $price);
                 $subtotal += $total;
@@ -84,7 +81,7 @@ class PurchaseController extends Controller
                 $landed = max(0, $total + $share);
                 DB::table('purchase_items')->insert(['purchase_id' => $id, 'variant_id' => $variantId, 'qty' => $qty, 'price' => $price, 'total' => $total, 'landed' => $landed]);
                 $v = Ledger::variant($variantId);
-                Ledger::reaverage($v, $qty, $landed);
+                Ledger::reaverage($v, $qty, $landed, $warehouse, 'purchase', $id, $date);
                 Ledger::stock($v, $warehouse, $qty, $landed, 'purchase', 'purchase', $id, $date);
             }
             $note = 'চালান '.($data['invoice_no'] ?? $id);
@@ -174,8 +171,8 @@ class PurchaseController extends Controller
         $this->need('return');
         $this->find($id);
         $data = $r->validate([
-            'items' => 'required|array|min:1', 'items.*.id' => 'required|integer', 'items.*.qty' => 'required|numeric|min:0',
-            'refund' => 'nullable|numeric|min:0', 'refund_account_id' => 'nullable|exists:accounts,id', 'note' => 'nullable|string|max:250',
+            'items' => 'required|array|min:1', 'items.*.id' => 'required|integer|distinct', 'items.*.qty' => 'required|numeric|min:0',
+            'refund' => 'nullable|numeric|min:0', 'refund_account_id' => ['nullable', $this->activeAccount()], 'note' => 'nullable|string|max:250',
         ]);
 
         return $this->once($r, 'purchase_returns', function (string $uuid) use ($r, $data, $id) {
@@ -183,6 +180,9 @@ class PurchaseController extends Controller
             $p = DB::table('purchases')->where('id', $id)->lockForUpdate()->first();
             if ($p->status !== 'active') {
                 Ledger::fail('বাতিল চালানে ফেরত হয় না');
+            }
+            if ($date < substr($p->date, 0, 10)) {
+                Ledger::fail('ফেরতের তারিখ কেনার আগের হতে পারে না', 'date');
             }
             $ratio = $p->subtotal > 0 ? ($p->subtotal - $p->discount) / $p->subtotal : 0;
             $lines = [];
@@ -196,16 +196,22 @@ class PurchaseController extends Controller
                     Ledger::fail('পণ্যটি এই চালানে নেই');
                 }
                 $v = Ledger::variant($item->variant_id);
-                $qty = Num::units($v, $in['qty']);
+                $qty = Ledger::qty($v, $in['qty']);
                 if ($qty <= 0 || $qty > $item->qty - $item->returned_qty) {
                     Ledger::fail("{$v->name}: কেনার চেয়ে বেশি ফেরত দেওয়া যাবে না");
                 }
-                $value = (int) round($item->total * $qty / $item->qty * $ratio);
+                // worked out from the running total, so several part returns add up to exactly the whole
+                $part = fn (float $whole) => (int) round($whole * ($item->returned_qty + $qty) / $item->qty) - (int) round($whole * $item->returned_qty / $item->qty);
+                $value = $part($item->total * $ratio);
                 $total += $value;
-                $lines[] = [$item, $v, $qty, $value, (int) round($item->landed * $qty / $item->qty)];
+                $lines[] = [$item, $v, $qty, $value, $part($item->landed)];
             }
             if (! $lines) {
                 Ledger::fail('ফেরতের পরিমাণ দিন');
+            }
+            $left = DB::table('purchase_items')->where('purchase_id', $id)->sum(DB::raw('qty - returned_qty'));
+            if ((int) $left === array_sum(array_column($lines, 2))) {
+                $total = $p->subtotal - $p->discount - (int) DB::table('purchase_returns')->where('purchase_id', $id)->sum('total');
             }
             $refund = Num::paisa($data['refund'] ?? 0);
             if ($refund > $total || ($refund > 0 && empty($data['refund_account_id']))) {
@@ -217,7 +223,7 @@ class PurchaseController extends Controller
             ]);
             foreach ($lines as [$item, $v, $qty, $value, $landed]) {
                 DB::table('purchase_items')->where('id', $item->id)->increment('returned_qty', $qty);
-                Ledger::reaverage($v, -$qty, -$landed);
+                Ledger::reaverage($v, -$qty, -$landed, $p->warehouse_id, 'purchase_return', $rid, $date);
                 Ledger::stock($v, $p->warehouse_id, -$qty, -$landed, 'purchase_return', 'purchase_return', $rid, $date);
             }
             Ledger::party($p->party_id, -$total, 'purchase_return', 'purchase_return', $rid, $date, 'চালান '.$id.' ফেরত');

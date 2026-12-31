@@ -61,11 +61,17 @@ Artisan::command('sms:daily', function () {
         return;
     }
     $today = now()->toDateString();
+    // the same figures the dashboard shows: returns taken off, cancelled money not counted
     $sales = DB::table('sales')->where(['status' => 'active'])->whereDate('date', $today);
+    $returned = (int) DB::table('sale_returns')->whereDate('date', $today)->sum('total');
+    $customerPayments = DB::table('payments')->join('parties', 'parties.id', '=', 'payments.party_id')->where('parties.type', 'customer')->select('payments.id');
+    $collected = DB::table('account_entries')->whereDate('date', $today)->whereIn('type', ['sale', 'collection', 'void'])
+        ->where(fn ($q) => $q->where('ref_type', 'sale')->orWhere(fn ($p) => $p->where('ref_type', 'payment')->whereIn('ref_id', $customerPayments)))
+        ->sum('amount');
     Sms::notify('day_summary', $owner->mobile, [
-        'amount' => Num::tk((clone $sales)->sum('total')),
+        'amount' => Num::tk((int) (clone $sales)->sum('total') - $returned),
         'due' => Num::tk((clone $sales)->sum(DB::raw('total - paid'))),
-        'collected' => Num::tk(DB::table('account_entries')->whereDate('date', $today)->whereIn('type', ['sale', 'collection'])->sum('amount')),
+        'collected' => Num::tk($collected),
     ]);
     $low = DB::table('variants')->join('products', 'products.id', '=', 'variants.product_id')->where('variants.active', true)->where('low_stock', '>', 0)
         ->select('variants.id', 'variants.label', 'variants.low_stock', 'products.name')->get()

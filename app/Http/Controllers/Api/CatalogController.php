@@ -26,6 +26,9 @@ class CatalogController extends Controller
             if (DB::table('stocks')->where('warehouse_id', $id)->where('qty', '>', 0)->exists()) {
                 Ledger::fail('এই গুদামে স্টক আছে, আগে সরিয়ে নিন');
             }
+            if (DB::table('transfers')->where('status', 'sent')->where(fn ($q) => $q->where('to_warehouse_id', $id)->orWhere('from_warehouse_id', $id))->exists()) {
+                Ledger::fail('এই গুদামের একটি স্থানান্তর পথে আছে, আগে গ্রহণ বা বাতিল করুন');
+            }
             if (! DB::table('warehouses')->where('active', true)->where('id', '!=', $id)->exists()) {
                 Ledger::fail('অন্তত একটি গুদাম চালু থাকতে হবে');
             }
@@ -60,6 +63,7 @@ class CatalogController extends Controller
                     'sale_price' => Num::tk($v->sale_price), 'wholesale_price' => Num::tk($v->wholesale_price),
                     'avg_cost' => $cost ? Num::tk($v->avg_cost) : null,
                     'low_stock' => Num::show($v->kind, $v->low_stock), 'active' => (bool) ($v->active && $v->product_active),
+                    'size_active' => (bool) $v->active, 'product_active' => (bool) $v->product_active,
                     'stock' => (object) $by->all(), 'total_stock' => round($by->sum(), 3),
                 ];
             });
@@ -91,7 +95,6 @@ class CatalogController extends Controller
                 $row = [
                     'label' => $v['label'], 'sale_price' => Num::paisa($v['sale_price']),
                     'wholesale_price' => Num::paisa($v['wholesale_price'] ?? 0),
-                    'low_stock' => Num::units((object) $v, $v['low_stock'] ?? 0),
                     'active' => $v['active'] ?? true, 'updated_at' => now(),
                 ];
                 if (! empty($v['id'])) {
@@ -100,9 +103,11 @@ class CatalogController extends Controller
                     if ($old->sale_price !== $row['sale_price']) {
                         Ledger::audit('price_list_changed', $data['name'].' · '.$v['label'], ['from' => Num::tk($old->sale_price), 'to' => $v['sale_price']]);
                     }
+                    $row['low_stock'] = Num::units($old, $v['low_stock'] ?? 0);
                     DB::table('variants')->where('id', $old->id)->update($row); // kind and weight stay: old bills depend on them
                 } else {
                     DB::table('variants')->insert($row + [
+                        'low_stock' => Num::units((object) $v, $v['low_stock'] ?? 0),
                         'product_id' => $id, 'kind' => $v['kind'], 'created_at' => now(),
                         'weight_g' => $v['kind'] === 'loose' ? 1000 : (int) round($v['weight_kg'] * 1000),
                     ]);

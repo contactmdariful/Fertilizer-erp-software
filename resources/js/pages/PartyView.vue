@@ -11,7 +11,15 @@ const router = useRouter();
 const data = ref(null);
 const from = ref(monthStart());
 const to = ref(today());
-const load = async () => (data.value = await get(`parties/${props.id}`));
+const failed = ref(false);
+const load = async () => {
+    try {
+        data.value = await get(`parties/${props.id}`);
+    } catch (e) {
+        failed.value = true;
+        if (!e.handled) throw e;
+    }
+};
 onMounted(load);
 
 const columns = (customer) => [
@@ -28,7 +36,7 @@ async function remind() {
 </script>
 
 <template>
-    <div v-if="!data" class="empty">লোড হচ্ছে…</div>
+    <div v-if="!data" class="empty">{{ failed ? 'হিসাবটি খোলা গেল না।' : 'লোড হচ্ছে…' }}</div>
     <template v-else>
         <section class="card">
             <h2>{{ data.party.name }}</h2>
@@ -49,8 +57,8 @@ async function remind() {
                 <h2 class="grow">লেনদেন</h2>
                 <input v-model="from" type="date" aria-label="স্টেটমেন্ট শুরু" />
                 <input v-model="to" type="date" aria-label="স্টেটমেন্ট শেষ" />
-                <button type="button" @click="statement('pdf')">PDF</button>
-                <button type="button" @click="statement('xlsx')">Excel</button>
+                <button v-if="(data.party.type === 'customer' ? can('sell') : can('purchase')) || can('money') || can('reports')" type="button" @click="statement('pdf')">PDF</button>
+                <button v-if="(data.party.type === 'customer' ? can('sell') : can('purchase')) || can('money') || can('reports')" type="button" @click="statement('xlsx')">Excel</button>
             </div>
             <Grid :columns="columns(data.party.type === 'customer')" :rows="data.entries" :actions="actions" empty="কোনো লেনদেন নেই" />
         </section>

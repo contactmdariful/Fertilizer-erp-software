@@ -7,6 +7,8 @@ use App\Services\Ledger;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 
 abstract class Controller
 {
@@ -34,7 +36,15 @@ abstract class Controller
     {
         abort_unless(in_array($id, $this->me()->warehouseIds()), 403, 'এই গুদামে আপনার অনুমতি নেই');
 
+        abort_unless(DB::table('warehouses')->where('id', $id)->where('active', true)->exists(), 422, 'এই গুদামটি বন্ধ আছে');
+
         return $id;
+    }
+
+    /** Money can only move through an account that is switched on. */
+    protected function activeAccount(): Exists
+    {
+        return Rule::exists('accounts', 'id')->where('active', true);
     }
 
     /** Entry date: today unless given; closed days are locked for everyone but the owner. */

@@ -274,30 +274,33 @@ class Reports
     private function purchaseList(): array
     {
         $rows = $this->purchases()->join('parties', 'parties.id', '=', 'purchases.party_id')->orderBy('purchases.date')->orderBy('purchases.id')
-            ->select('purchases.*', 'parties.name as supplier')->get()
-            ->map(fn ($p) => [self::day($p->date), $p->invoice_no ?: (string) $p->id, $p->supplier, Num::tk($p->total), Num::tk($p->paid), Num::tk($p->total - $p->paid), Num::tk($p->transport + $p->labour)])->all();
+            ->select('purchases.*', 'parties.name as supplier')
+            ->selectRaw('(select coalesce(sum(total), 0) from purchase_returns where purchase_id = purchases.id) as sent_back')->get()
+            ->map(fn ($p) => [self::day($p->date), $p->invoice_no ?: (string) $p->id, $p->supplier, Num::tk($p->total), Num::tk($p->sent_back), Num::tk($p->paid), Num::tk($p->total - $p->paid), Num::tk($p->transport + $p->labour)])->all();
 
-        return [[['তারিখ', 'date'], ['চালান', 'text'], ['সাপ্লায়ার', 'text'], ['বিল', 'money'], ['পরিশোধ', 'money'], ['বাকি', 'money'], ['পরিবহন+লেবার', 'money']], $rows];
+        return [[['তারিখ', 'date'], ['চালান', 'text'], ['সাপ্লায়ার', 'text'], ['বিল', 'money'], ['ফেরত', 'money'], ['সাথে পরিশোধ', 'money'], ['কেনার সময় বাকি', 'money'], ['পরিবহন+লেবার', 'money']], $rows];
     }
 
     private function purchaseSupplier(): array
     {
         $names = $this->names('parties');
+        $back = $this->purchases()->join('purchase_returns as pr', 'pr.purchase_id', '=', 'purchases.id')
+            ->selectRaw('party_id, sum(pr.total) a')->groupBy('party_id')->pluck('a', 'party_id');
         $rows = $this->purchases()->selectRaw('party_id, count(*) n, sum(total) total, sum(paid) paid')->groupBy('party_id')->get()
-            ->map(fn ($r) => [$names[$r->party_id], (int) $r->n, Num::tk($r->total), Num::tk($r->paid), Num::tk($r->total - $r->paid)])->all();
+            ->map(fn ($r) => [$names[$r->party_id], (int) $r->n, Num::tk($r->total), Num::tk($back[$r->party_id] ?? 0), Num::tk($r->paid), Num::tk($r->total - $r->paid)])->all();
 
-        return [[['সাপ্লায়ার', 'text'], ['চালান', 'num'], ['বিল', 'money'], ['সাথে পরিশোধ', 'money'], ['বাকি', 'money']], $rows];
+        return [[['সাপ্লায়ার', 'text'], ['চালান', 'num'], ['বিল', 'money'], ['ফেরত', 'money'], ['সাথে পরিশোধ', 'money'], ['কেনার সময় বাকি', 'money']], $rows];
     }
 
     private function purchaseProduct(): array
     {
         $info = $this->variantInfo();
         $rows = $this->purchases()->join('purchase_items as i', 'i.purchase_id', '=', 'purchases.id')
-            ->selectRaw('i.variant_id, sum(i.qty - i.returned_qty) qty, sum(i.total) total, sum(i.landed) landed')->groupBy('i.variant_id')->get()
+            ->selectRaw('i.variant_id, sum(i.qty - i.returned_qty) qty, sum(i.total * 1.0 * (i.qty - i.returned_qty) / i.qty) total, sum(i.landed * 1.0 * (i.qty - i.returned_qty) / i.qty) landed')->groupBy('i.variant_id')->get()
             ->map(function ($r) use ($info) {
                 $v = $info[$r->variant_id];
 
-                return [self::name($v), Num::show($v->kind, $r->qty), self::unit($v), Num::tk($r->total), Num::tk($r->landed)];
+                return [self::name($v), Num::show($v->kind, $r->qty), self::unit($v), Num::tk(round($r->total)), Num::tk(round($r->landed))];
             })->all();
 
         return [[['পণ্য', 'text'], ['পরিমাণ', 'qty'], ['একক', 'text'], ['কেনা দাম', 'money'], ['খরচসহ', 'money']], $rows];
@@ -357,15 +360,16 @@ class Reports
 
     private const MOVES = [
         'sale' => 'বিক্রি', 'purchase' => 'কেনা', 'sale_return' => 'বিক্রি ফেরত', 'purchase_return' => 'কেনা ফেরত', 'transfer_out' => 'পাঠানো',
-        'transfer_in' => 'গ্রহণ', 'shortage' => 'ঘাটতি', 'repack_out' => 'ভাঙা/প্যাক', 'repack_in' => 'তৈরি', 'adjust' => 'সমন্বয়', 'opening' => 'শুরুর স্টক', 'void' => 'বাতিল',
+        'transfer_in' => 'গ্রহণ', 'shortage' => 'ঘাটতি', 'repack_out' => 'ভাঙা/প্যাক', 'repack_in' => 'তৈরি', 'adjust' => 'সমন্বয়', 'opening' => 'শুরুর স্টক', 'void' => 'বাতিল', 'revalue' => 'মূল্য সমন্বয়',
     ];
 
     private function stockLedger(): array
     {
         $info = $this->variantInfo();
         $names = $this->names('warehouses');
-        $rows = $this->between('stock_moves')->whereIn('warehouse_id', $this->wh)->orderBy('date')->orderBy('id')->limit(5000)->get()
-            ->map(fn ($m) => [self::day($m->date), self::name($info[$m->variant_id]), $names[$m->warehouse_id], self::MOVES[$m->type] ?? $m->type,
+        // a very long range keeps the newest 5000 rows
+        $rows = $this->between('stock_moves')->whereIn('warehouse_id', $this->wh)->where('qty', '!=', 0)->orderByDesc('date')->orderByDesc('id')->limit(5000)->get()
+            ->reverse()->values()->map(fn ($m) => [self::day($m->date), self::name($info[$m->variant_id]), $names[$m->warehouse_id], self::MOVES[$m->type] ?? $m->type,
                 Num::show($info[$m->variant_id]->kind, $m->qty), self::unit($info[$m->variant_id])])->all();
 
         return [[['তারিখ', 'date'], ['পণ্য', 'text'], ['গুদাম', 'text'], ['ধরন', 'text'], ['পরিমাণ (+/−)', 'qty'], ['একক', 'text']], $rows];
@@ -390,9 +394,10 @@ class Reports
         $info = $this->variantInfo();
         $names = $this->names('warehouses');
         $cost = $this->user->may('view_cost');
-        $rows = $this->between('stock_moves')->whereIn('warehouse_id', $this->wh)->whereIn('type', ['adjust', 'shortage'])->orderBy('id')->get()
+        $rows = $this->between('stock_moves')->whereIn('warehouse_id', $this->wh)->whereIn('type', $cost ? ['adjust', 'shortage', 'revalue'] : ['adjust', 'shortage'])->orderBy('id')->get()
             ->map(function ($m) use ($info, $names, $cost) {
-                $note = $m->ref_type === 'stock_op' ? DB::table('stock_ops')->where('id', $m->ref_id)->value('note') : DB::table('transfers')->where('id', $m->ref_id)->value('note');
+                $table = ['stock_op' => 'stock_ops', 'transfer' => 'transfers', 'purchase' => 'purchases', 'purchase_return' => 'purchase_returns', 'sale_return' => 'sale_returns'][$m->ref_type];
+                $note = DB::table($table)->where('id', $m->ref_id)->value('note');
                 $row = [self::day($m->date), self::name($info[$m->variant_id]), $names[$m->warehouse_id], self::MOVES[$m->type], Num::show($info[$m->variant_id]->kind, $m->qty), $note];
 
                 return $cost ? [...$row, Num::tk($m->cost)] : $row;
@@ -566,7 +571,15 @@ class Reports
                 $add($r->date, 3, $r->amount);
             }
         }
-        foreach ($this->between('stock_moves')->whereIn('warehouse_id', $this->wh)->whereIn('type', ['adjust', 'shortage'])->get() as $r) {
+        foreach ($this->between('stock_moves')->whereIn('warehouse_id', $this->wh)->whereIn('type', ['adjust', 'shortage', 'revalue'])->get() as $r) {
+            $add($r->date, 3, $r->cost);
+        }
+        // goods returned to a supplier leave at their full cost; the carrying cost in it is not paid back
+        foreach (DB::table('purchase_returns as r')->join('purchases as p', 'p.id', '=', 'r.purchase_id')->whereIn('p.warehouse_id', $this->wh)
+            ->whereBetween('r.date', [$this->from, $this->to])->select('r.date', 'r.total')->get() as $r) {
+            $add($r->date, 3, $r->total);
+        }
+        foreach ($this->between('stock_moves')->whereIn('warehouse_id', $this->wh)->where('type', 'purchase_return')->get() as $r) {
             $add($r->date, 3, $r->cost);
         }
         ksort($months);
@@ -680,7 +693,7 @@ class Reports
 
     private function staffChanges(): array
     {
-        $labels = ['sale_void' => 'বিল বাতিল', 'purchase_void' => 'চালান বাতিল', 'price_changed' => 'বিক্রিতে দাম বদল', 'price_list_changed' => 'মূল্য তালিকা বদল',
+        $labels = ['sale_void' => 'বিল বাতিল', 'purchase_void' => 'চালান বাতিল', 'price_changed' => 'বিক্রিতে দাম বদল', 'price_list_changed' => 'মূল্য তালিকা বদল', 'price_change' => 'কেনার সময় দাম বদল',
             'payment_void' => 'পেমেন্ট বাতিল', 'expense_void' => 'খরচ বাতিল', 'money_move_void' => 'স্থানান্তর বাতিল', 'sale_return' => 'বিক্রি ফেরত', 'stock_adjust' => 'স্টক সমন্বয়'];
         $users = $this->names('users');
         $rows = DB::table('audit_logs')->whereIn('action', array_keys($labels))->whereBetween('created_at', [$this->from.' 00:00:00', $this->to.' 23:59:59'])->orderBy('id')->get()

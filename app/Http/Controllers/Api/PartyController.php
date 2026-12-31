@@ -33,7 +33,8 @@ class PartyController extends Controller
         $this->guard($type);
         $q = trim((string) $r->input('q'));
         $page = DB::table('parties')->where('type', $type)
-            ->when(! $r->boolean('all'), fn ($x) => $x->where('active', true))
+            // money owed is shown even for a party that has been switched off
+            ->when(! $r->boolean('all') && ! $r->boolean('due'), fn ($x) => $x->where('active', true))
             ->when($q !== '', fn ($x) => $x->where(fn ($w) => $w->where('name', 'like', "%$q%")->orWhere('mobile', 'like', "%$q%")))
             ->when($r->boolean('due'), fn ($x) => $x->where('balance', '>', 0)->orderByDesc('balance'))
             ->orderBy('name')->paginate(max(1, min(500, $r->integer('per_page', 50))));
@@ -71,7 +72,8 @@ class PartyController extends Controller
         }
 
         // the shop's usual credit limit applies to a new customer unless another is given
-        if (! $id && $type === 'customer' && empty($data['credit_limit'])) {
+        // (the owner typing 0 means no limit)
+        if (! $id && $type === 'customer' && (! $this->me()->isOwner() || ! isset($data['credit_limit']))) {
             $default = (float) DB::table('settings')->where('key', 'default_credit_limit')->value('value');
             if ($default > 0) {
                 $row['credit_limit'] = Num::paisa($default);

@@ -30,6 +30,11 @@ class MoneyController extends Controller
 
         return DB::transaction(function () use ($row, $data, $id) {
             if ($id) {
+                $old = DB::table('accounts')->where('id', $id)->lockForUpdate()->first();
+                abort_unless((bool) $old, 404);
+                if (! $row['active'] && (int) $old->balance !== 0) {
+                    Ledger::fail('এই অ্যাকাউন্টে টাকার হিসাব আছে। আগে ব্যালান্স শূন্য করুন, তারপর বন্ধ করুন।', 'active');
+                }
                 DB::table('accounts')->where('id', $id)->update($row);
             } else {
                 $id = DB::table('accounts')->insertGetId($row + ['created_at' => now()]);
@@ -54,7 +59,7 @@ class MoneyController extends Controller
     /** Collect from a customer, or pay a supplier. */
     public function pay(Request $r)
     {
-        $data = $r->validate(['party_id' => 'required|integer', 'account_id' => 'required|exists:accounts,id', 'amount' => 'required|numeric|gt:0|max:100000000', 'note' => 'nullable|string|max:250', 'sms' => 'nullable|boolean']);
+        $data = $r->validate(['party_id' => 'required|integer', 'account_id' => ['required', $this->activeAccount()], 'amount' => 'required|numeric|gt:0|max:100000000', 'note' => 'nullable|string|max:250', 'sms' => 'nullable|boolean']);
         $party = DB::table('parties')->find($data['party_id']);
         abort_unless((bool) $party, 404);
         $customer = $party->type === 'customer';
@@ -113,7 +118,7 @@ class MoneyController extends Controller
     {
         $this->need('money');
         $data = $r->validate([
-            'category' => 'required|string|max:60', 'account_id' => 'required|exists:accounts,id', 'warehouse_id' => 'nullable|integer',
+            'category' => 'required|string|max:60', 'account_id' => ['required', $this->activeAccount()], 'warehouse_id' => 'nullable|integer',
             'amount' => 'required|numeric|gt:0|max:100000000', 'note' => 'nullable|string|max:250', 'attachment' => 'nullable|image|max:5120',
         ]);
         $warehouse = empty($data['warehouse_id']) ? null : $this->warehouse((int) $data['warehouse_id']);
@@ -138,8 +143,8 @@ class MoneyController extends Controller
     {
         $data = $r->validate([
             'type' => 'required|in:transfer,deposit,withdraw', 'amount' => 'required|numeric|gt:0|max:1000000000', 'note' => 'nullable|string|max:250',
-            'from_account_id' => 'required_unless:type,deposit|nullable|exists:accounts,id',
-            'to_account_id' => 'required_unless:type,withdraw|nullable|exists:accounts,id|different:from_account_id',
+            'from_account_id' => ['required_unless:type,deposit', 'nullable', $this->activeAccount()],
+            'to_account_id' => ['required_unless:type,withdraw', 'nullable', $this->activeAccount(), 'different:from_account_id'],
         ]);
         $data['type'] === 'transfer' ? $this->need('money') : $this->ownerOnly();
 

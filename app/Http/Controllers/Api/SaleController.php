@@ -20,10 +20,11 @@ class SaleController extends Controller
             'items' => 'required|array|min:1|max:100', 'items.*.variant_id' => 'required|integer',
             'items.*.qty' => 'required|numeric|gt:0|max:1000000', 'items.*.price' => 'required|numeric|min:0|max:100000000',
             'discount' => 'nullable|numeric|min:0', 'extra' => 'nullable|numeric|min:0',
-            'payments' => 'array|max:6', 'payments.*.account_id' => 'required|exists:accounts,id', 'payments.*.amount' => 'required|numeric|min:0',
+            'payments' => 'array|max:6', 'payments.*.account_id' => ['required', $this->activeAccount()], 'payments.*.amount' => 'required|numeric|min:0',
             'note' => 'nullable|string|max:250', 'sms' => 'nullable|boolean', 'held_id' => 'nullable|integer',
             // money handed over beyond the bill that goes against the customer's older due
-            'extra_collection' => 'nullable|numeric|min:0', 'extra_account_id' => 'required_with:extra_collection|nullable|exists:accounts,id',
+            'extra_collections' => 'array|max:6', 'extra_collections.*.account_id' => ['required', $this->activeAccount()],
+            'extra_collections.*.amount' => 'required|numeric|gt:0|max:100000000',
         ]);
         $warehouse = $this->warehouse((int) $data['warehouse_id']);
         $sms = null;
@@ -42,12 +43,14 @@ class SaleController extends Controller
             $subtotal = $costTotal = 0;
             foreach ($data['items'] as $item) {
                 $v = Ledger::variant((int) $item['variant_id']);
-                $qty = Num::units($v, $item['qty']);
-                $price = Num::paisa($item['price']);
-                if ($qty <= 0 || ($v->kind === 'pack' && (float) $item['qty'] !== (float) $qty)) {
-                    Ledger::fail("{$v->name}: পরিমাণ পূর্ণসংখ্যায় দিন");
+                if (! $v->active || ! DB::table('products')->where('id', $v->product_id)->value('active')) {
+                    Ledger::fail("{$v->name}: পণ্যটি বন্ধ আছে");
                 }
-                if ($price !== (int) $v->sale_price && $price !== (int) $v->wholesale_price) {
+                $qty = Ledger::qty($v, $item['qty']);
+                $price = Num::paisa($item['price']);
+                // an unset wholesale price (0) is not a price anyone may sell at
+                $listed = $price === (int) $v->sale_price || ($v->wholesale_price > 0 && $price === (int) $v->wholesale_price);
+                if (! $listed) {
                     if (! $this->me()->may('price_change')) {
                         Ledger::fail("{$v->name}: দাম বদলানোর অনুমতি আপনার নেই");
                     }
@@ -102,14 +105,17 @@ class SaleController extends Controller
             foreach ($payments as $p) {
                 Ledger::account((int) $p['account_id'], Num::paisa($p['amount']), 'sale', 'sale', $id, $date, 'মেমো '.$id);
             }
-            $extraPaid = $party ? Num::paisa($data['extra_collection'] ?? 0) : 0;
-            if ($extraPaid > 0) {
+            // one receipt for each account the extra money went into
+            $extraPaid = 0;
+            foreach ($party ? $data['extra_collections'] ?? [] : [] as $more) {
+                $amount = Num::paisa($more['amount']);
                 $pid = DB::table('payments')->insertGetId([
-                    'uuid' => (string) Str::uuid(), 'party_id' => $party->id, 'account_id' => $data['extra_account_id'], 'user_id' => $this->me()->id,
-                    'date' => $date, 'amount' => $extraPaid, 'note' => 'মেমো '.$id.'-এর সাথে', 'created_at' => now(), 'updated_at' => now(),
+                    'uuid' => (string) Str::uuid(), 'party_id' => $party->id, 'account_id' => $more['account_id'], 'user_id' => $this->me()->id,
+                    'date' => $date, 'amount' => $amount, 'note' => 'মেমো '.$id.'-এর সাথে', 'created_at' => now(), 'updated_at' => now(),
                 ]);
-                Ledger::party($party->id, -$extraPaid, 'collection', 'payment', $pid, $date, 'আদায় রসিদ '.$pid);
-                Ledger::account((int) $data['extra_account_id'], $extraPaid, 'collection', 'payment', $pid, $date, $party->name);
+                Ledger::party($party->id, -$amount, 'collection', 'payment', $pid, $date, 'আদায় রসিদ '.$pid);
+                Ledger::account((int) $more['account_id'], $amount, 'collection', 'payment', $pid, $date, $party->name);
+                $extraPaid += $amount;
             }
             if (! empty($data['held_id'])) {
                 DB::table('held_carts')->where(['id' => $data['held_id']])->whereIn('warehouse_id', $this->me()->warehouseIds())->delete();
@@ -247,8 +253,8 @@ class SaleController extends Controller
         $this->need('return');
         $sale = $this->find($id);
         $data = $r->validate([
-            'items' => 'required|array|min:1', 'items.*.id' => 'required|integer', 'items.*.qty' => 'required|numeric|min:0',
-            'refund_account_id' => 'nullable|exists:accounts,id', 'refund' => 'nullable|numeric|min:0',
+            'items' => 'required|array|min:1', 'items.*.id' => 'required|integer|distinct', 'items.*.qty' => 'required|numeric|min:0',
+            'refund_account_id' => ['nullable', $this->activeAccount()], 'refund' => 'nullable|numeric|min:0',
             'damaged' => 'boolean', 'note' => 'nullable|string|max:250',
         ]);
         $returned = 0;
@@ -257,6 +263,9 @@ class SaleController extends Controller
             $sale = DB::table('sales')->where('id', $id)->lockForUpdate()->first();
             if ($sale->status !== 'active') {
                 Ledger::fail('বাতিল বিলে ফেরত হয় না');
+            }
+            if ($date < substr($sale->date, 0, 10)) {
+                Ledger::fail('ফেরতের তারিখ বিক্রির আগের হতে পারে না', 'date');
             }
             // the bill's discount is shared over the goods, so a full return gives back exactly what was charged for them
             $ratio = $sale->subtotal > 0 ? ($sale->subtotal - $sale->discount) / $sale->subtotal : 0;
@@ -271,18 +280,25 @@ class SaleController extends Controller
                     Ledger::fail('পণ্যটি এই বিলে নেই');
                 }
                 $v = Ledger::variant($item->variant_id);
-                $qty = Num::units($v, $in['qty']);
+                $qty = Ledger::qty($v, $in['qty']);
                 if ($qty <= 0 || $qty > $item->qty - $item->returned_qty) {
                     Ledger::fail("{$v->name}: বিক্রির চেয়ে বেশি ফেরত নেওয়া যাবে না");
                 }
-                $value = (int) round($item->total * $qty / $item->qty * $ratio);
-                $itemCost = (int) round($item->cost * $qty / $item->qty);
+                // worked out from the running total, so several part returns add up to exactly the whole
+                $part = fn (float $whole) => (int) round($whole * ($item->returned_qty + $qty) / $item->qty) - (int) round($whole * $item->returned_qty / $item->qty);
+                $value = $part($item->total * $ratio);
+                $itemCost = $part($item->cost);
                 $total += $value;
                 $cost += $itemCost;
                 $lines[] = [$item, $v, $qty, $value, $itemCost];
             }
             if (! $lines) {
                 Ledger::fail('ফেরতের পরিমাণ দিন');
+            }
+            // the return that empties the bill gives back what is left, to the paisa
+            $left = DB::table('sale_items')->where('sale_id', $id)->sum(DB::raw('qty - returned_qty'));
+            if ((int) $left === array_sum(array_column($lines, 2))) {
+                $total = $sale->subtotal - $sale->discount - (int) DB::table('sale_returns')->where('sale_id', $id)->sum('total');
             }
             $damaged = (bool) ($data['damaged'] ?? false);
             // a walk-in customer has no account, so the whole value goes back as cash
@@ -302,7 +318,7 @@ class SaleController extends Controller
                 DB::table('sale_return_items')->insert(['sale_return_id' => $rid, 'sale_item_id' => $item->id, 'qty' => $qty, 'total' => $value]);
                 DB::table('sale_items')->where('id', $item->id)->increment('returned_qty', $qty);
                 if (! $damaged) { // damaged goods never re-enter stock; their cost stays in cost of sales
-                    Ledger::reaverage($v, $qty, $itemCost);
+                    Ledger::reaverage($v, $qty, $itemCost, $sale->warehouse_id, 'sale_return', $rid, $date);
                     Ledger::stock($v, $sale->warehouse_id, $qty, $itemCost, 'sale_return', 'sale_return', $rid, $date);
                 }
             }
@@ -339,6 +355,8 @@ class SaleController extends Controller
 
     public function held()
     {
+        $this->need('sell');
+
         return DB::table('held_carts')->whereIn('warehouse_id', $this->me()->warehouseIds())->orderByDesc('id')->get()
             ->map(fn ($h) => ['id' => $h->id, 'label' => $h->label, 'warehouse_id' => $h->warehouse_id,
                 'data' => json_decode($h->data, true), 'at' => date('d/m h:i A', strtotime($h->created_at))]);
@@ -357,6 +375,7 @@ class SaleController extends Controller
 
     public function unhold(int $id)
     {
+        $this->need('sell');
         DB::table('held_carts')->where('id', $id)->whereIn('warehouse_id', $this->me()->warehouseIds())->delete();
 
         return ['ok' => true];

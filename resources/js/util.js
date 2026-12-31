@@ -1,7 +1,7 @@
 const number = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
 const precise = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 3 });
 
-export const money = (v) => (v === null || v === undefined || v === '' ? '' : `৳${number.format(v)}`);
+export const money = (v) => (v === null || v === undefined || v === '' ? '' : `${Number(v) < 0 ? '-' : ''}৳${number.format(Math.abs(v))}`);
 export const qty = (v) => (v === null || v === undefined || v === '' ? '' : precise.format(v));
 export const unit = (kind) => (kind === 'loose' ? 'কেজি' : 'টি');
 export const round = (v, d = 2) => Math.round((Number(v) || 0) * 10 ** d) / 10 ** d;

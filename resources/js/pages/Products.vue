@@ -23,7 +23,7 @@ const products = computed(() => {
 const blank = (kind = 'pack', weight = 50) => ({ label: kind === 'loose' ? 'খোলা' : `${weight} কেজি`, kind, weight_kg: weight, sale_price: '', wholesale_price: '', low_stock: '', active: true });
 const create = () => (editing.value = { id: null, name: '', brand: '', active: true, variants: [blank('pack', 50), blank('loose', 1)] });
 const edit = (p) =>
-    (editing.value = { id: p.id, name: p.name, brand: p.brand, active: p.sizes.some((v) => v.active), variants: p.sizes.map((v) => ({ id: v.id, label: v.label, kind: v.kind, weight_kg: v.weight_kg, sale_price: v.sale_price, wholesale_price: v.wholesale_price, low_stock: v.low_stock, active: v.active })) });
+    (editing.value = { id: p.id, name: p.name, brand: p.brand, active: p.sizes.some((v) => v.product_active), variants: p.sizes.map((v) => ({ id: v.id, label: v.label, kind: v.kind, weight_kg: v.weight_kg, sale_price: v.sale_price, wholesale_price: v.wholesale_price, low_stock: v.low_stock, active: v.size_active })) });
 
 async function save() {
     const e = editing.value;
