@@ -28,14 +28,18 @@ if [ -f "$APP/artisan" ]; then (cd "$APP" && "$PHP" artisan backup:db) || echo "
 rm -rf "$HOME/apps/erp.old"
 if [ -d "$APP" ]; then
   mv "$APP" "$HOME/apps/erp.old"
-  rm -rf "$NEW/storage"
-  mv "$HOME/apps/erp.old/storage" "$NEW/storage"
+  if [ -d "$HOME/apps/erp.old/storage" ]; then
+    rm -rf "$NEW/storage"
+    mv "$HOME/apps/erp.old/storage" "$NEW/storage"
+  fi
 fi
 mv "$NEW" "$APP"
 mv "$HOME/apps/erp.env.new" "$APP/.env"
 chmod 700 "$HOME/apps"
 chmod 600 "$APP/.env"
 cd "$APP"
+# the package does not carry empty folders
+mkdir -p storage/app/private storage/logs storage/framework/{cache/data,sessions,views} bootstrap/cache
 chmod -R u+rwX storage bootstrap/cache
 rm -f bootstrap/cache/*.php
 "$PHP" artisan migrate --force
