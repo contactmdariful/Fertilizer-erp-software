@@ -18,8 +18,8 @@ class Backup
         $pdo = DB::getPdo();
         $mysql = in_array(DB::getDriverName(), ['mysql', 'mariadb']);
         gzwrite($gz, "-- Sar Khata data backup. Restore into a freshly migrated, empty database.\n".($mysql ? "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n" : ''));
-        DB::transaction(function () use ($gz, $pdo) {
-            foreach (DB::getSchemaBuilder()->getTables() as $table) {
+        DB::transaction(function () use ($gz, $pdo, $mysql) {
+            foreach (DB::getSchemaBuilder()->getTables($mysql ? DB::getDatabaseName() : null) as $table) {
                 $table = $table['name'];
                 if (in_array($table, self::SKIP)) {
                     continue;
