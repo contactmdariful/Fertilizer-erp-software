@@ -1,0 +1,122 @@
+name: android-app
+
+# Builds the Android app. By hand ("Run workflow"), or by a push to main whose last commit message contains [apk].
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/android.yml', 'scripts/android_sign.sh']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emulator-test:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apk]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      OWNER_NAME: আরিফ
+      OWNER_MOBILE: '01700000001'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_sqlite, gd, zip, bcmath
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Local server with a throwaway database
+        run: |
+          composer install --no-interaction --prefer-dist
+          echo "OWNER_PASSWORD=$(openssl rand -hex 8)" >> "$GITHUB_ENV"
+          cp .env.example .env
+          sed -i 's/^APP_ENV=.*/APP_ENV=local/; s/^DB_CONNECTION=.*/DB_CONNECTION=sqlite/; /^DB_HOST=/d; /^DB_PORT=/d; /^DB_DATABASE=/d; /^DB_USERNAME=/d; /^DB_PASSWORD=/d' .env
+          php artisan key:generate
+          touch database/database.sqlite
+          php artisan migrate --force
+          pip install --quiet requests
+      - name: Owner account
+        run: php artisan app:install
+      - name: Test build of the app (talks to the local server)
+        working-directory: mobile
+        env:
+          EXPO_PUBLIC_API_URL: http://10.0.2.2:8000
+        run: |
+          npm ci
+          npx expo prebuild -p android --no-install
+          sed -i 's/<application /<application android:usesCleartextTraffic="true" /' android/app/src/main/AndroidManifest.xml
+          cd android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: bash mobile/ci/emulator.sh mobile/android/app/build/outputs/apk/release/app-release.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-screens
+          path: |
+            shots
+            server.log
+          retention-days: 14
+
+  apk:
+    needs: emulator-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build
+        working-directory: mobile
+        env:
+          EXPO_PUBLIC_API_URL: https://${{ vars.APP_DOMAIN || 'erp.qafely.com' }}
+        run: |
+          npm ci
+          npx expo prebuild -p android --no-install
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/" android/app/build.gradle
+          cd android && ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
+      - name: Connect
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KEY_PASSPHRASE: ${{ secrets.SSH_KEY_PASSPHRASE }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: bash scripts/ssh_setup.sh
+      - name: Sign
+        run: bash scripts/android_sign.sh mobile/android/app/build/outputs/apk/release/app-release.apk sar-khata.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sar-khata-apk
+          path: sar-khata.apk
+          retention-days: 90

@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "সার খাতা",
+    "slug": "sar-khata",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.qafely.sarkhata",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B7B78",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "softwareKeyboardLayoutMode": "resize",
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-sharing",
+      "expo-font",
+      "expo-asset",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "প্রোফাইল ও রসিদের ছবি তুলতে ক্যামেরা লাগবে।",
+          "microphonePermission": false
+        }
+      ]
+    ]
+  }
+}
