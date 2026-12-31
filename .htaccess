@@ -1,0 +1,8 @@
+# The web root should be the public/ folder. If it is pointed here by mistake, nothing outside public/ is served.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>

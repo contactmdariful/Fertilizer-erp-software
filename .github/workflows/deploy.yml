@@ -1,0 +1,125 @@
+name: test-and-deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_sqlite, pdo_mysql, gd, zip, bcmath
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: composer install --no-interaction --prefer-dist
+      - run: npm ci
+      - run: npm run build
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test
+      - run: composer audit
+      - name: Package for the server
+        run: |
+          composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+          mkdir -p release
+          cp -r app bootstrap config database public resources routes vendor artisan composer.json composer.lock .htaccess release/
+          rm -f release/bootstrap/cache/*.php release/public/hot
+          mkdir -p release/storage/app/private release/storage/logs release/storage/framework/{cache/data,sessions,views} release/bootstrap/cache
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release
+          include-hidden-files: true
+          retention-days: 3
+
+  deploy:
+    needs: test
+    # Runs from main only: by hand ("Run workflow"), or on every push once the DEPLOY_ENABLED variable is "true".
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.DEPLOY_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_PORT: ${{ secrets.SSH_PORT }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+      PHP_BIN: ${{ vars.PHP_BIN || 'php' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      - name: SSH key
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          for v in SSH_HOST SSH_PORT SSH_USER DEPLOY_PATH SSH_PRIVATE_KEY SSH_KNOWN_HOSTS; do
+            [ -n "${!v}" ] || { echo "::error::Secret $v is missing"; exit 1; }
+          done
+          [[ "$DEPLOY_PATH" =~ ^/home[0-9]*/[^/]+/[A-Za-z0-9._/-]+$ ]] || { echo "::error::DEPLOY_PATH must be a folder inside the cPanel home, e.g. /home/user/khata"; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_deploy
+          printf 'Host server\n HostName %s\n Port %s\n User %s\n IdentityFile ~/.ssh/id_deploy\n StrictHostKeyChecking yes\n' "$SSH_HOST" "$SSH_PORT" "$SSH_USER" > ~/.ssh/config
+      - name: Write the server .env
+        env:
+          APP_KEY: ${{ secrets.APP_KEY }}
+          APP_URL: ${{ secrets.APP_URL }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: python3 scripts/write_env.py release/.env
+      - name: Upload
+        run: |
+          # never write over a folder that holds something else
+          ssh server "test ! -e '$DEPLOY_PATH' || test -f '$DEPLOY_PATH/artisan' || test -z \"\$(ls -A '$DEPLOY_PATH' | grep -vE '^(public|cgi-bin|\.well-known)$')\"" \
+            || { echo "::error::DEPLOY_PATH is not empty and is not this app"; exit 1; }
+          ssh server "mkdir -p '$DEPLOY_PATH'"
+          rsync -az --exclude=/storage/ --exclude=/public/.well-known release/ "server:$DEPLOY_PATH/"
+          rsync -az --ignore-existing release/storage/ "server:$DEPLOY_PATH/storage/"
+          # remove files that no longer exist, only inside the app's own code folders
+          for dir in app config database/migrations resources routes vendor public/build; do
+            rsync -az --delete "release/$dir/" "server:$DEPLOY_PATH/$dir/"
+          done
+      - name: Migrate and cache
+        env:
+          OWNER_NAME: ${{ secrets.OWNER_NAME }}
+          OWNER_MOBILE: ${{ secrets.OWNER_MOBILE }}
+          OWNER_PASSWORD: ${{ secrets.OWNER_PASSWORD }}
+        run: |
+          # sent on standard input so no value shows up in the server's process list
+          {
+            printf 'set -e\ncd %q\nPHP=%q\n' "$DEPLOY_PATH" "$PHP_BIN"
+            printf 'export OWNER_NAME=%q OWNER_MOBILE=%q OWNER_PASSWORD=%q\n' "${OWNER_NAME:-Owner}" "$OWNER_MOBILE" "$OWNER_PASSWORD"
+            cat <<'REMOTE'
+          chmod 600 .env
+          chmod -R u+rwX storage bootstrap/cache
+          rm -f bootstrap/cache/*.php
+          "$PHP" artisan backup:db || echo "no backup yet (first install)"
+          "$PHP" artisan migrate --force
+          "$PHP" artisan app:install
+          "$PHP" artisan config:cache
+          "$PHP" artisan route:cache
+          "$PHP" artisan view:cache
+          REMOTE
+          } | ssh server 'bash -s'
+      - name: Check the site answers
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+        run: curl -fsS --retry 3 --retry-delay 5 "${APP_URL%/}/up" > /dev/null
