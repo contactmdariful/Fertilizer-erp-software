@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<title>সার খাতা: ড্যাশবোর্ড</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#0B7C79;text-decoration:none}a:hover{color:#075E5B}
+.app{display:flex;flex-wrap:wrap;align-items:stretch;background:#F4F6F9;color:#102A43;font-family:'Hind Siliguri',sans-serif;font-size:14px;line-height:1.5}
+.side{flex:1 0 232px;max-width:100%;background:#102A43;padding:16px 12px;display:flex;flex-direction:column;gap:2px}
+.side a,.side .sub a{display:flex;align-items:center;min-height:40px;padding:0 12px;border-radius:8px;color:#D9E2EC}
+.side a:hover{background:#1D3B58;color:#fff}
+.side a.on{background:#0B7C79;color:#fff;font-weight:600}
+.sub{display:flex;flex-direction:column;gap:2px;margin:2px 0 4px 16px;padding-left:8px;border-left:1px solid #334E68}
+.side .sub a{min-height:34px;font-size:13px}
+.side .sub a.here{background:#1D3B58;color:#fff;font-weight:600}
+.main{flex:999 1 640px;min-width:0;display:flex;flex-direction:column}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:#fff;border-bottom:1px solid #E3E8EF;padding:12px 24px;min-height:68px}
+.top h1{margin:0;font-size:20px;line-height:1.3}
+.body{padding:24px;display:flex;flex-direction:column;gap:16px}
+.row{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.card{background:#fff;border:1px solid #E3E8EF;border-radius:12px;padding:16px;min-width:0}
+.card h2{margin:0 0 12px;font-size:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}
+.k{color:#52667A}.v{display:block;font-size:26px;font-weight:700;line-height:1.35}
+.red{color:#B42318}.green{color:#067647}.amber{color:#93540A}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;border-radius:8px;border:1px solid #BCCCDC;background:#fff;color:#102A43;font:inherit;font-weight:600;cursor:pointer}
+a.btn{color:#102A43}
+.btn.pri,a.btn.pri{background:#0B7C79;border-color:#0B7C79;color:#fff}
+.field{display:flex;flex-direction:column;gap:4px;flex:1 1 220px;min-width:0;font-weight:500}
+input,select,textarea{min-height:44px;width:100%;border:1px solid #BCCCDC;border-radius:8px;padding:8px 12px;font:inherit;background:#fff;color:#102A43}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:560px}
+th{background:#F0F4F8;color:#52667A;font-weight:600;text-align:left;padding:10px 12px;white-space:nowrap}
+td{padding:11px 12px;border-top:1px solid #E3E8EF}
+th.n,td.n{text-align:right;white-space:nowrap}
+tr.sum td{font-weight:700;background:#F8FAFC}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;background:#F0F4F8;color:#334E68;white-space:nowrap}
+.tag.r{background:#FEE4E2;color:#B42318}.tag.g{background:#DCFAE6;color:#067647}.tag.a{background:#FEF0C7;color:#93540A}
+.line{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #E3E8EF}
+</style>
+</helmet>
+<div class="app" style="min-height:1100px"><nav class="side" aria-label="প্রধান মেনু"><div style="color:#fff;font-size:22px;font-weight:700;padding:0 12px 16px">সার খাতা</div><a class="on" href="Main.dc.html">ড্যাশবোর্ড</a><a href="POS.dc.html">বিক্রি</a><a href="#">কেনা</a><a href="#">স্টক</a><a href="#">পণ্য</a><a href="#">কাস্টমার ও সাপ্লায়ার</a><a href="Dues.dc.html">বকেয়া ও দেনা</a><a href="#">হিসাব</a><a href="Reports.dc.html">রিপোর্ট</a><a href="SMS.dc.html">SMS</a><a href="Staff.dc.html">স্টাফ</a><a href="SMS.dc.html">সেটিংস</a><a href="Profile.dc.html">আমার প্রোফাইল</a></nav><main class="main"><header class="top"><h1>ড্যাশবোর্ড</h1><div class="tools"><select aria-label="সময়" style="width:auto"><option>আজ</option><option>গত 7 দিন</option><option>এই মাস</option><option>নিজের তারিখ</option></select><select aria-label="গুদাম" style="width:auto"><option>সব গুদাম</option><option>বাজার গুদাম</option><option>বাড়ির গুদাম</option></select></div></header><div class="body"><div class="tools"><a class="btn pri" href="POS.dc.html">+ নতুন বিক্রি</a><a class="btn" href="Dues.dc.html">আদায় নিন</a><a class="btn" href="#">নতুন কেনা</a><a class="btn" href="#">খরচ লিখুন</a></div><div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))"><div class="card"><span class="k">আজকের বিক্রি</span><span class="v ">৳48,650</span><span class="k">14টি মেমো</span></div><div class="card"><span class="k">আজকের আদায়</span><span class="v green">৳12,300</span><span class="k">5 জন</span></div><div class="card"><span class="k">কাস্টমারের বকেয়া</span><span class="v red">৳1,86,400</span><span class="k">62 জন</span></div><div class="card"><span class="k">সাপ্লায়ারের দেনা</span><span class="v amber">৳3,42,000</span><span class="k">3 জন</span></div><div class="card"><span class="k">হাতে নগদ</span><span class="v ">৳27,850</span><span class="k">বিকাশ ৳9,400</span></div><div class="card"><span class="k">আজকের লাভ</span><span class="v green">৳3,120</span><span class="k">শুধু মালিক দেখেন</span></div></div><div class="row"><section class="card" style="flex:2 1 460px"><h2>গুদামভিত্তিক স্টক (50 কেজি বস্তা)</h2><div class="scroll"><table><thead><tr><th>পণ্য</th><th class="n">বাজার</th><th class="n">বাড়ি</th><th class="n">মোট</th></tr></thead><tbody><tr><td>ইউরিয়া</td><td class="n">120</td><td class="n">85</td><td class="n"><b>205</b></td></tr><tr><td>টিএসপি</td><td class="n">64</td><td class="n">30</td><td class="n"><b>94</b></td></tr><tr><td>ডিএপি</td><td class="n">9</td><td class="n">0</td><td class="n"><span class="tag r">9 · কম</span></td></tr><tr><td>এমওপি</td><td class="n">48</td><td class="n">22</td><td class="n"><b>70</b></td></tr></tbody></table></div></section><section class="card" style="flex:1 1 300px"><h2>মাসিক বিক্রি (লাখ টাকা)</h2><div role="img" aria-label="জুলাই থেকে ডিসেম্বরের বিক্রি 7, 9, 6, 8, 12, 14 লাখ" style="display:flex;align-items:flex-end;gap:12px;height:200px;text-align:center;font-size:12px;color:#52667A"><div style="flex:1">7<div style="height:77px;background:#9FD6D4;border-radius:6px 6px 0 0"></div>জুলাই</div><div style="flex:1">9<div style="height:99px;background:#9FD6D4;border-radius:6px 6px 0 0"></div>আগস্ট</div><div style="flex:1">6<div style="height:66px;background:#9FD6D4;border-radius:6px 6px 0 0"></div>সেপ্টে</div><div style="flex:1">8<div style="height:88px;background:#9FD6D4;border-radius:6px 6px 0 0"></div>অক্টো</div><div style="flex:1">12<div style="height:132px;background:#9FD6D4;border-radius:6px 6px 0 0"></div>নভে</div><div style="flex:1">14<div style="height:154px;background:#0B7C79;border-radius:6px 6px 0 0"></div>ডিসে</div></div></section></div><div class="row"><section class="card" style="flex:1 1 320px"><h2>পুরোনো বকেয়া</h2><div class="line"><div>রহিম মিয়া<div class="k">45 দিন</div></div><div class="tools"><b class="red">৳14,500</b><button type="button" class="btn">তাগাদা</button></div></div><div class="line"><div>করিম শেখ<div class="k">32 দিন</div></div><div class="tools"><b class="red">৳8,200</b><button type="button" class="btn">তাগাদা</button></div></div><div class="line"><div>সালমা বেগম<div class="k">30 দিন</div></div><div class="tools"><b class="red">৳3,750</b><button type="button" class="btn">তাগাদা</button></div></div></section><section class="card" style="flex:1 1 320px"><h2>সাম্প্রতিক লেনদেন</h2><div class="line"><div>বিক্রি · মেমো 1042<div class="k">ইউরিয়া 4 বস্তা · নগদ</div></div><b>৳5,400</b></div><div class="line"><div>আদায় · রহিম মিয়া<div class="k">বিকাশ</div></div><b>৳2,000</b></div><div class="line"><div>কেনা · সাপ্লায়ার 1<div class="k">টিএসপি 40 বস্তা · বাকি</div></div><b>৳52,000</b></div></section></div></div></main></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1100}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

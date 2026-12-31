@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<title>সার খাতা: SMS API ও নিয়ম</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#0B7C79;text-decoration:none}a:hover{color:#075E5B}
+.app{display:flex;flex-wrap:wrap;align-items:stretch;background:#F4F6F9;color:#102A43;font-family:'Hind Siliguri',sans-serif;font-size:14px;line-height:1.5}
+.side{flex:1 0 232px;max-width:100%;background:#102A43;padding:16px 12px;display:flex;flex-direction:column;gap:2px}
+.side a,.side .sub a{display:flex;align-items:center;min-height:40px;padding:0 12px;border-radius:8px;color:#D9E2EC}
+.side a:hover{background:#1D3B58;color:#fff}
+.side a.on{background:#0B7C79;color:#fff;font-weight:600}
+.sub{display:flex;flex-direction:column;gap:2px;margin:2px 0 4px 16px;padding-left:8px;border-left:1px solid #334E68}
+.side .sub a{min-height:34px;font-size:13px}
+.side .sub a.here{background:#1D3B58;color:#fff;font-weight:600}
+.main{flex:999 1 640px;min-width:0;display:flex;flex-direction:column}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:#fff;border-bottom:1px solid #E3E8EF;padding:12px 24px;min-height:68px}
+.top h1{margin:0;font-size:20px;line-height:1.3}
+.body{padding:24px;display:flex;flex-direction:column;gap:16px}
+.row{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.card{background:#fff;border:1px solid #E3E8EF;border-radius:12px;padding:16px;min-width:0}
+.card h2{margin:0 0 12px;font-size:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}
+.k{color:#52667A}.v{display:block;font-size:26px;font-weight:700;line-height:1.35}
+.red{color:#B42318}.green{color:#067647}.amber{color:#93540A}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;border-radius:8px;border:1px solid #BCCCDC;background:#fff;color:#102A43;font:inherit;font-weight:600;cursor:pointer}
+a.btn{color:#102A43}
+.btn.pri,a.btn.pri{background:#0B7C79;border-color:#0B7C79;color:#fff}
+.field{display:flex;flex-direction:column;gap:4px;flex:1 1 220px;min-width:0;font-weight:500}
+input,select,textarea{min-height:44px;width:100%;border:1px solid #BCCCDC;border-radius:8px;padding:8px 12px;font:inherit;background:#fff;color:#102A43}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:560px}
+th{background:#F0F4F8;color:#52667A;font-weight:600;text-align:left;padding:10px 12px;white-space:nowrap}
+td{padding:11px 12px;border-top:1px solid #E3E8EF}
+th.n,td.n{text-align:right;white-space:nowrap}
+tr.sum td{font-weight:700;background:#F8FAFC}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;background:#F0F4F8;color:#334E68;white-space:nowrap}
+.tag.r{background:#FEE4E2;color:#B42318}.tag.g{background:#DCFAE6;color:#067647}.tag.a{background:#FEF0C7;color:#93540A}
+.line{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #E3E8EF}
+</style>
+</helmet>
+<div class="app" style="min-height:900px"><nav class="side" aria-label="প্রধান মেনু"><div style="color:#fff;font-size:22px;font-weight:700;padding:0 12px 16px">সার খাতা</div><a href="Main.dc.html">ড্যাশবোর্ড</a><a href="POS.dc.html">বিক্রি</a><a href="#">কেনা</a><a href="#">স্টক</a><a href="#">পণ্য</a><a href="#">কাস্টমার ও সাপ্লায়ার</a><a href="Dues.dc.html">বকেয়া ও দেনা</a><a href="#">হিসাব</a><a href="Reports.dc.html">রিপোর্ট</a><a href="SMS.dc.html">SMS</a><a href="Staff.dc.html">স্টাফ</a><a class="on" href="SMS.dc.html">সেটিংস</a><div class="sub"><a class="" href="SMS.dc.html">দোকান</a><a class="" href="SMS.dc.html">মেমো ও প্রিন্ট</a><a class="here" href="SMS.dc.html">SMS API ও নিয়ম</a><a class="" href="SMS.dc.html">ব্যাকআপ</a></div><a href="Profile.dc.html">আমার প্রোফাইল</a></nav><main class="main"><header class="top"><h1>SMS API ও নিয়ম</h1><div class="tools"><span class="tag">ব্যালান্স: সংযোগের পর</span></div></header><div class="body"><div class="row"><section class="card" style="flex:1 1 320px;display:flex;flex-direction:column;gap:12px"><h2 style="margin:0">BulkSMSBD সংযোগ</h2><label style="display:flex;align-items:center;gap:8px;font-weight:600"><input type="checkbox" style="width:22px;min-height:22px" checked>SMS ব্যবহার করব</label><label class="field" style="flex:none">API Key<input type="password" placeholder="আপনার অ্যাকাউন্টের key"></label><label class="field" style="flex:none">Sender ID<input placeholder="অনুমোদিত Sender ID"></label><div class="tools"><button type="button" class="btn pri">সেভ</button><button type="button" class="btn">ব্যালান্স দেখুন</button><button type="button" class="btn">টেস্ট SMS</button></div><label class="field" style="flex:none">টেমপ্লেট: বাকিতে বিক্রি<textarea rows="3">{customer}, {shop} থেকে {amount} টাকার সার নিয়েছেন। মোট বকেয়া {due} টাকা।</textarea></label><div class="k">অক্ষর ও SMS সংখ্যা এখানে দেখাবে</div></section><section class="card" style="flex:2 1 420px"><h2>কোন কাজে SMS যাবে</h2><label class="line" style="min-height:52px"><span>বিক্রি হলে<span class="k" style="display:block;font-size:12px">কাস্টমারকে</span></span><span class="tools"><a href="#">টেমপ্লেট</a><input type="checkbox" aria-label="বিক্রি হলে"  style="width:22px;min-height:22px"></span></label><label class="line" style="min-height:52px"><span>বাকিতে বিক্রি হলে<span class="k" style="display:block;font-size:12px">কাস্টমারকে</span></span><span class="tools"><a href="#">টেমপ্লেট</a><input type="checkbox" aria-label="বাকিতে বিক্রি হলে" checked style="width:22px;min-height:22px"></span></label><label class="line" style="min-height:52px"><span>বকেয়া আদায় হলে<span class="k" style="display:block;font-size:12px">কাস্টমারকে</span></span><span class="tools"><a href="#">টেমপ্লেট</a><input type="checkbox" aria-label="বকেয়া আদায় হলে" checked style="width:22px;min-height:22px"></span></label><label class="line" style="min-height:52px"><span>বকেয়ার তাগাদা<span class="k" style="display:block;font-size:12px">কাস্টমারকে</span></span><span class="tools"><a href="#">টেমপ্লেট</a><input type="checkbox" aria-label="বকেয়ার তাগাদা"  style="width:22px;min-height:22px"></span></label><label class="line" style="min-height:52px"><span>বিক্রি ফেরত বা বাতিল<span class="k" style="display:block;font-size:12px">কাস্টমারকে</span></span><span class="tools"><a href="#">টেমপ্লেট</a><input type="checkbox" aria-label="বিক্রি ফেরত বা বাতিল"  style="width:22px;min-height:22px"></span></label><label class="line" style="min-height:52px"><span>সাপ্লায়ারকে পেমেন্ট<span class="k" style="display:block;font-size:12px">সাপ্লায়ারকে</span></span><span class="tools"><a href="#">টেমপ্লেট</a><input type="checkbox" aria-label="সাপ্লায়ারকে পেমেন্ট"  style="width:22px;min-height:22px"></span></label><label class="line" style="min-height:52px"><span>স্টাফ খোলা / পাসওয়ার্ড রিসেট<span class="k" style="display:block;font-size:12px">স্টাফকে</span></span><span class="tools"><a href="#">টেমপ্লেট</a><input type="checkbox" aria-label="স্টাফ খোলা / পাসওয়ার্ড রিসেট"  style="width:22px;min-height:22px"></span></label><label class="line" style="min-height:52px"><span>দিনশেষের সারাংশ<span class="k" style="display:block;font-size:12px">মালিককে</span></span><span class="tools"><a href="#">টেমপ্লেট</a><input type="checkbox" aria-label="দিনশেষের সারাংশ"  style="width:22px;min-height:22px"></span></label><label class="line" style="min-height:52px"><span>কম স্টক<span class="k" style="display:block;font-size:12px">মালিককে</span></span><span class="tools"><a href="#">টেমপ্লেট</a><input type="checkbox" aria-label="কম স্টক"  style="width:22px;min-height:22px"></span></label></section></div></div></main></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>

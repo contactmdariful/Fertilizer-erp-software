@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<title>সার খাতা: বকেয়া ও দেনা</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#0B7C79;text-decoration:none}a:hover{color:#075E5B}
+.app{display:flex;flex-wrap:wrap;align-items:stretch;background:#F4F6F9;color:#102A43;font-family:'Hind Siliguri',sans-serif;font-size:14px;line-height:1.5}
+.side{flex:1 0 232px;max-width:100%;background:#102A43;padding:16px 12px;display:flex;flex-direction:column;gap:2px}
+.side a,.side .sub a{display:flex;align-items:center;min-height:40px;padding:0 12px;border-radius:8px;color:#D9E2EC}
+.side a:hover{background:#1D3B58;color:#fff}
+.side a.on{background:#0B7C79;color:#fff;font-weight:600}
+.sub{display:flex;flex-direction:column;gap:2px;margin:2px 0 4px 16px;padding-left:8px;border-left:1px solid #334E68}
+.side .sub a{min-height:34px;font-size:13px}
+.side .sub a.here{background:#1D3B58;color:#fff;font-weight:600}
+.main{flex:999 1 640px;min-width:0;display:flex;flex-direction:column}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:#fff;border-bottom:1px solid #E3E8EF;padding:12px 24px;min-height:68px}
+.top h1{margin:0;font-size:20px;line-height:1.3}
+.body{padding:24px;display:flex;flex-direction:column;gap:16px}
+.row{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.card{background:#fff;border:1px solid #E3E8EF;border-radius:12px;padding:16px;min-width:0}
+.card h2{margin:0 0 12px;font-size:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}
+.k{color:#52667A}.v{display:block;font-size:26px;font-weight:700;line-height:1.35}
+.red{color:#B42318}.green{color:#067647}.amber{color:#93540A}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;border-radius:8px;border:1px solid #BCCCDC;background:#fff;color:#102A43;font:inherit;font-weight:600;cursor:pointer}
+a.btn{color:#102A43}
+.btn.pri,a.btn.pri{background:#0B7C79;border-color:#0B7C79;color:#fff}
+.field{display:flex;flex-direction:column;gap:4px;flex:1 1 220px;min-width:0;font-weight:500}
+input,select,textarea{min-height:44px;width:100%;border:1px solid #BCCCDC;border-radius:8px;padding:8px 12px;font:inherit;background:#fff;color:#102A43}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:560px}
+th{background:#F0F4F8;color:#52667A;font-weight:600;text-align:left;padding:10px 12px;white-space:nowrap}
+td{padding:11px 12px;border-top:1px solid #E3E8EF}
+th.n,td.n{text-align:right;white-space:nowrap}
+tr.sum td{font-weight:700;background:#F8FAFC}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;background:#F0F4F8;color:#334E68;white-space:nowrap}
+.tag.r{background:#FEE4E2;color:#B42318}.tag.g{background:#DCFAE6;color:#067647}.tag.a{background:#FEF0C7;color:#93540A}
+.line{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #E3E8EF}
+</style>
+</helmet>
+<div class="app" style="min-height:900px"><nav class="side" aria-label="প্রধান মেনু"><div style="color:#fff;font-size:22px;font-weight:700;padding:0 12px 16px">সার খাতা</div><a href="Main.dc.html">ড্যাশবোর্ড</a><a href="POS.dc.html">বিক্রি</a><a href="#">কেনা</a><a href="#">স্টক</a><a href="#">পণ্য</a><a href="#">কাস্টমার ও সাপ্লায়ার</a><a class="on" href="Dues.dc.html">বকেয়া ও দেনা</a><div class="sub"><a class="here" href="Dues.dc.html">কাস্টমারের বকেয়া</a><a class="" href="Dues.dc.html">সাপ্লায়ারের দেনা</a><a class="" href="Dues.dc.html">আদায়</a><a class="" href="Dues.dc.html">পেমেন্ট</a></div><a href="#">হিসাব</a><a href="Reports.dc.html">রিপোর্ট</a><a href="SMS.dc.html">SMS</a><a href="Staff.dc.html">স্টাফ</a><a href="SMS.dc.html">সেটিংস</a><a href="Profile.dc.html">আমার প্রোফাইল</a></nav><main class="main"><header class="top"><h1>বকেয়া ও দেনা</h1><div class="tools"><button type="button" class="btn">প্রিন্ট</button><button type="button" class="btn">PDF</button><button type="button" class="btn">Excel</button></div></header><div class="body"><div class="stats"><div class="card"><span class="k">কাস্টমারদের কাছে পাবেন</span><span class="v green">৳1,86,400</span><span class="k">62 জন</span></div><div class="card"><span class="k">সাপ্লায়ার পাবে (দেনা)</span><span class="v red">৳3,42,000</span><span class="k">3 জন</span></div><div class="card"><span class="k">নিট অবস্থান</span><span class="v red">−৳1,55,600</span><span class="k">দেনা বেশি</span></div></div><section class="card"><div class="tools" style="justify-content:space-between;margin-bottom:12px"><h2 style="margin:0">কাস্টমারের বকেয়া</h2><input aria-label="কাস্টমার খুঁজুন" placeholder="নাম বা মোবাইল" style="max-width:280px"></div><div class="scroll"><table><thead><tr><th>কাস্টমার</th><th class="n">0–30 দিন</th><th class="n">31–60</th><th class="n">60+</th><th class="n">মোট বকেয়া</th><th>শেষ আদায়</th><th>কাজ</th></tr></thead><tbody><tr><td>রহিম মিয়া</td><td class="n">৳5,000</td><td class="n">৳9,500</td><td class="n">৳0</td><td class="n"><b class="red">৳14,500</b></td><td>10 ডিসে</td><td><div class="tools" style="flex-wrap:nowrap"><button type="button" class="btn pri">আদায়</button><button type="button" class="btn">SMS</button><button type="button" class="btn">খাতা</button></div></td></tr><tr><td>করিম শেখ</td><td class="n">৳0</td><td class="n">৳8,200</td><td class="n">৳0</td><td class="n"><b class="red">৳8,200</b></td><td>28 নভে</td><td><div class="tools" style="flex-wrap:nowrap"><button type="button" class="btn pri">আদায়</button><button type="button" class="btn">SMS</button><button type="button" class="btn">খাতা</button></div></td></tr><tr><td>সালমা বেগম</td><td class="n">৳3,750</td><td class="n">৳0</td><td class="n">৳0</td><td class="n"><b class="red">৳3,750</b></td><td>1 ডিসে</td><td><div class="tools" style="flex-wrap:nowrap"><button type="button" class="btn pri">আদায়</button><button type="button" class="btn">SMS</button><button type="button" class="btn">খাতা</button></div></td></tr></tbody></table></div></section><section class="card"><h2>সাপ্লায়ারের দেনা</h2><div class="scroll"><table><thead><tr><th>সাপ্লায়ার</th><th class="n">মোট কেনা</th><th class="n">পরিশোধ</th><th class="n">দেনা</th><th>কাজ</th></tr></thead><tbody><tr><td>সাপ্লায়ার 1</td><td class="n">৳8,40,000</td><td class="n">৳6,20,000</td><td class="n"><b class="red">৳2,20,000</b></td><td><button type="button" class="btn">পেমেন্ট</button></td></tr><tr><td>সাপ্লায়ার 2</td><td class="n">৳3,10,000</td><td class="n">৳2,28,000</td><td class="n"><b class="red">৳82,000</b></td><td><button type="button" class="btn">পেমেন্ট</button></td></tr><tr><td>সাপ্লায়ার 3</td><td class="n">৳1,95,000</td><td class="n">৳1,55,000</td><td class="n"><b class="red">৳40,000</b></td><td><button type="button" class="btn">পেমেন্ট</button></td></tr><tr class="sum"><td>মোট</td><td class="n">৳13,45,000</td><td class="n">৳10,03,000</td><td class="n">৳3,42,000</td><td></td></tr></tbody></table></div></section></div></main></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
