@@ -113,7 +113,8 @@ for index, (tab, expect) in enumerate([('স্টক', 'মোট স্টক'
         wait(expect, contains=True)
     shot(f'1{index}-tab')
 
-tap('রিপোর্ট')
+tap('হোম')
+tap('রিপোর্ট', contains=True)
 tap('পণ্য অনুযায়ী বিক্রি', contains=True)
 wait('মোট')
 shot('20-report')
